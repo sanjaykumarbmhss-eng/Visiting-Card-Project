@@ -1,0 +1,6 @@
+{% macro typing_dots(message='Loading...', id='', extra_class='') %}
+<div{% if id %} id="{{ id }}"{% endif %} class="typing-dots-wrap {{ extra_class }}" role="status" aria-live="polite">
+  <span class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+  {% if message %}<span class="typing-dots-msg">{{ message }}</span>{% endif %}
+</div>
+{% endmacro %}

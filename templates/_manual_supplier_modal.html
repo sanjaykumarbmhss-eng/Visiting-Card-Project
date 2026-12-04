@@ -1,0 +1,99 @@
+<!-- Add Supplier Manually Modal -->
+<div class="modal fade" id="addManualSupplierModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <form method="post" action="{{ url_for('contacts.create_manual') }}" class="modal-content" data-loading-message="Saving supplier details...">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="modal-header">
+        <h5 class="modal-title">Add Supplier Manually</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3">
+          <div class="col-12">
+            <label class="form-label small fw-medium">Company Name</label>
+            <input type="text" name="company_name" class="form-control">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-medium">Primary Contact Person</label>
+            <input type="text" name="primary_contact_person" class="form-control">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-medium">Designation</label>
+            <input type="text" name="designation" class="form-control">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-medium">Primary Mobile</label>
+            <input type="tel" name="primary_mobile" class="form-control">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-medium">Secondary Contact Person</label>
+            <input type="text" name="secondary_contact_person" class="form-control">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-medium">Secondary Mobile</label>
+            <input type="tel" name="secondary_mobile" class="form-control">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-medium">Landline</label>
+            <input type="tel" name="landline" class="form-control">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-medium">GST Number</label>
+            <input type="text" name="gst_number" class="form-control">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-medium">Email</label>
+            <input type="email" name="email" class="form-control">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-medium">Website</label>
+            <input type="text" name="website" class="form-control">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small fw-medium">City</label>
+            <input type="text" name="city" class="form-control">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small fw-medium">District</label>
+            <input type="text" name="district" class="form-control">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small fw-medium">State</label>
+            <input type="text" name="state" class="form-control">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small fw-medium">PIN Code</label>
+            <input type="text" name="pin_code" class="form-control">
+          </div>
+          <div class="col-12">
+            <label class="form-label small fw-medium">Full Address</label>
+            <textarea name="full_address" class="form-control" rows="2"></textarea>
+          </div>
+          <div class="col-12">
+            <label class="form-label small fw-medium">Materials Supplied (comma-separated)</label>
+            <input type="text" name="materials_csv" class="form-control" placeholder="e.g. Industrial Motors, Bearings, Gearboxes">
+          </div>
+          <div class="col-12">
+            <label class="form-label small fw-medium">Equipment Supplied</label>
+            <input type="text" name="equipment_supplied" class="form-control">
+          </div>
+          <div class="col-12">
+            <label class="form-label small fw-medium">Business Categories</label>
+            <div class="border rounded p-2 bg-light d-flex flex-wrap gap-3" style="max-height: 120px; overflow-y: auto;">
+              {% for cat in categories %}
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="category_ids" value="{{ cat.id }}" id="manual_cat_{{ cat.id }}">
+                <label class="form-check-label small" for="manual_cat_{{ cat.id }}">{{ cat.name }}</label>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Supplier</button>
+      </div>
+    </form>
+  </div>
+</div>

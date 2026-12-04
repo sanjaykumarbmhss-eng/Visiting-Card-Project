@@ -1,0 +1,231 @@
+{% extends "base.html" %}
+{% block title %}Supplier Dashboard – SmartBiz{% endblock %}
+
+{% block content %}
+<!-- Dashboard Header -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h1 class="page-heading mb-1">Supplier Dashboard</h1>
+    <p class="page-desc mb-0">Manage suppliers, contacts and industrial materials.</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{{ url_for('scanner.index') }}" class="btn btn-primary d-inline-flex align-items-center gap-2 px-3">
+      <i data-lucide="scan-line"></i> Scan Visiting Card
+    </a>
+    <button type="button" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2 px-3" data-bs-toggle="modal" data-bs-target="#addManualSupplierModal">
+      <i data-lucide="plus"></i> Add Supplier
+    </button>
+  </div>
+</div>
+
+<!-- Search Section -->
+<form method="get" action="{{ url_for('contacts.index') }}" class="search-shell p-2 mb-4" data-loading-message="Searching suppliers...">
+  <div class="input-group">
+    <span class="input-group-text bg-white border-0 text-muted"><i data-lucide="search"></i></span>
+    <input type="search" name="q" class="form-control global-search-input border-0 shadow-none" placeholder="Search company, phone, GSTIN or materials...">
+    <button type="submit" class="btn btn-primary px-4">Search</button>
+  </div>
+</form>
+
+<!-- 4 Statistics Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3" data-reveal style="--reveal-delay: 0ms;">
+    <div class="card kpi-card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="small-label">Total Cards Scanned</span>
+        <span class="kpi-icon-pill sb-float-icon" style="animation-delay: 0s;"><i data-lucide="scan-line"></i></span>
+      </div>
+      <div class="kpi-value" data-count-up data-target="{{ kpis.total_cards_scanned }}" data-count-delay="0">{{ kpis.total_cards_scanned }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3" data-reveal style="--reveal-delay: 60ms;">
+    <div class="card kpi-card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="small-label">Total Companies</span>
+        <span class="kpi-icon-pill sb-float-icon" style="animation-delay: 0.6s;"><i data-lucide="building-2"></i></span>
+      </div>
+      <div class="kpi-value" data-count-up data-target="{{ kpis.total_companies }}" data-count-delay="150">{{ kpis.total_companies }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3" data-reveal style="--reveal-delay: 120ms;">
+    <div class="card kpi-card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="small-label">Total Contacts</span>
+        <span class="kpi-icon-pill sb-float-icon" style="animation-delay: 1.2s;"><i data-lucide="users"></i></span>
+      </div>
+      <div class="kpi-value" data-count-up data-target="{{ kpis.total_contacts }}" data-count-delay="300">{{ kpis.total_contacts }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3" data-reveal style="--reveal-delay: 180ms;">
+    <div class="card kpi-card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="small-label">Supplier Categories</span>
+        <span class="kpi-icon-pill sb-float-icon" style="animation-delay: 1.8s;"><i data-lucide="tags"></i></span>
+      </div>
+      <div class="kpi-value" data-count-up data-target="{{ kpis.total_categories }}" data-count-delay="450">{{ kpis.total_categories }}</div>
+    </div>
+  </div>
+</div>
+
+<!-- Materials Quick Search -->
+<div class="card p-3 mb-4" data-reveal>
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="d-flex align-items-center gap-2">
+      <h2 class="card-heading mb-0">Materials Quick Search</h2>
+      <span class="badge bg-primary-subtle">{{ materials|length }} tracked</span>
+    </div>
+    <a href="{{ url_for('materials.index') }}" class="small fw-medium text-primary text-decoration-none" data-loading-message="Searching materials...">Manage Materials &rarr;</a>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    {% for mat in materials[:10] %}
+      <a href="{{ url_for('contacts.index', material_id=mat.id) }}" class="material-chip" data-loading-message="Searching materials...">
+        {{ mat.name }}
+      </a>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- Recent Suppliers Table & Category Overview -->
+<div class="row g-4" data-reveal>
+  <div class="col-lg-8">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between align-items-center py-3">
+        <h2 class="card-heading mb-0">Recent Suppliers</h2>
+        <a href="{{ url_for('contacts.index') }}" class="small fw-medium text-primary text-decoration-none" data-loading-message="Fetching suppliers...">View All &rarr;</a>
+      </div>
+      {% if recent_contacts %}
+      <div class="table-responsive">
+        <table class="table saas-table mb-0">
+          <thead>
+            <tr>
+              <th>Company Name</th>
+              <th>Contact Person</th>
+              <th>Phone</th>
+              <th>Material Category</th>
+              <th>Location</th>
+              <th>Date Added</th>
+              <th class="text-end">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in recent_contacts[:5] %}
+            <tr>
+              <td>
+                <a href="{{ url_for('contacts.detail', contact_id=c.id) }}" class="fw-semibold text-decoration-none text-dark">
+                  {{ c.company_name or 'Unnamed Supplier' }}
+                </a>
+              </td>
+              <td class="text-muted">{{ c.primary_contact_person or '—' }}</td>
+              <td>
+                {% if c.primary_mobile %}
+                  <a href="tel:{{ c.primary_mobile }}" class="text-decoration-none text-dark">{{ c.primary_mobile }}</a>
+                {% else %}
+                  <span class="text-muted">—</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if c.materials %}
+                  <span class="badge bg-primary-subtle">{{ c.materials[0].name }}</span>
+                {% elif c.categories %}
+                  <span class="badge bg-primary-subtle">{{ c.categories[0].name }}</span>
+                {% else %}
+                  <span class="text-muted">—</span>
+                {% endif %}
+              </td>
+              <td class="text-muted">{{ c.city or c.state or '—' }}</td>
+              <td class="small-label">{{ c.created_at.strftime('%d %b %Y') if c.created_at else '—' }}</td>
+              <td class="text-end">
+                <a href="{{ url_for('contacts.detail', contact_id=c.id) }}" class="btn btn-sm btn-outline-secondary">View</a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="p-4 text-center text-muted">
+        No suppliers yet. <a href="{{ url_for('scanner.index') }}">Scan your first visiting card</a>!
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Supplier Category Overview -->
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between align-items-center py-3">
+        <h2 class="card-heading mb-0">Supplier Category Overview</h2>
+        <span class="kpi-icon-pill sb-float-icon" style="animation-delay: 0.9s;"><i data-lucide="pie-chart"></i></span>
+      </div>
+      <div class="card-body d-flex align-items-center justify-content-center position-relative">
+        {% if chart_labels %}
+          <div id="chartSkeleton" class="sb-skeleton w-100 position-absolute top-0 start-0 h-100" style="z-index: 1; opacity: 0.55; transition: opacity 250ms ease;" aria-hidden="true"></div>
+          <canvas id="categoryChart" style="max-height: 260px; position: relative; z-index: 2;"></canvas>
+        {% else %}
+          <p class="text-muted mb-0">Category chart will appear after your first saved supplier.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+{% include "_manual_supplier_modal.html" %}
+{% endblock %}
+
+{% block scripts %}
+{% if chart_labels %}
+<script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js') }}"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    const ctx = document.getElementById("categoryChart");
+    if (!ctx) return;
+    new Chart(ctx, {
+      type: "doughnut",
+      data: {
+        labels: {{ chart_labels | tojson }},
+        datasets: [{
+          data: {{ chart_values | tojson }},
+          backgroundColor: [
+            "#2563EB", "#171717", "#16A34A", "#64748B", "#94A3B8",
+            "#3B82F6", "#404040", "#22C55E", "#CBD5E1", "#E2E8F0"
+          ],
+          borderColor: "#FFFFFF",
+          borderWidth: 2
+        }]
+      },
+      options: {
+        responsive: true,
+        cutout: "68%",
+        animation: {
+          duration: 900,
+          easing: "easeOutQuart",
+          onComplete: () => {
+            const sk = document.getElementById("chartSkeleton");
+            if (sk) {
+              sk.style.opacity = "0";
+              setTimeout(() => sk.remove(), 260);
+            }
+          }
+        },
+        plugins: {
+          tooltip: {
+            backgroundColor: "#0F172A",
+            padding: 10,
+            cornerRadius: 8
+          },
+          legend: {
+            position: "bottom",
+            labels: {
+              boxWidth: 10,
+              usePointStyle: true,
+              color: "#475569",
+              font: { family: "Inter", size: 12 }
+            }
+          }
+        }
+      }
+    });
+  });
+</script>
+{% endif %}
+{% endblock %}

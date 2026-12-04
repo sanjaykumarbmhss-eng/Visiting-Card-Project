@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}Materials &amp; Equipment – SmartBiz{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+  <div class="d-flex align-items-center gap-3">
+    <span class="kpi-icon-pill sb-float-icon" style="animation-delay: 0.4s;"><i data-lucide="wrench"></i></span>
+    <div>
+      <h1 class="page-heading mb-1">Materials &amp; Equipment</h1>
+      <p class="text-muted small mb-0">Click any material to view all suppliers that supply it, or merge duplicates.</p>
+    </div>
+  </div>
+  <div class="d-flex gap-2">
+    <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#mergeMaterialModal">
+      <i class="bi bi-diagram-2 me-1"></i> Merge Duplicates
+    </button>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-6">
+    <form method="get" action="{{ url_for('materials.index') }}" class="d-flex gap-2" data-loading-message="Searching materials...">
+      <input type="search" name="q" value="{{ q }}" class="form-control" placeholder="Filter materials...">
+      <button type="submit" class="btn btn-outline-secondary">Search</button>
+    </form>
+  </div>
+  <div class="col-md-6">
+    <form method="post" action="{{ url_for('materials.create') }}" class="d-flex gap-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="text" name="name" class="form-control" placeholder="Add new material (e.g. Ball Valves)..." required maxlength="120">
+      <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i> Add</button>
+    </form>
+  </div>
+</div>
+
+<div class="card shadow-sm">
+  <div class="table-responsive">
+    <table class="table saas-table mb-0">
+      <thead>
+        <tr>
+          <th>Material / Equipment</th>
+          <th>Suppliers</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for mat, count in material_rows %}
+        <tr>
+          <td>
+            <a href="{{ url_for('contacts.index', material_id=mat.id) }}" class="fw-semibold text-decoration-none text-dark">
+              <i class="bi bi-box-seam text-primary me-2"></i>{{ mat.name }}
+            </a>
+          </td>
+          <td>
+            <a href="{{ url_for('contacts.index', material_id=mat.id) }}" class="badge bg-primary-subtle text-primary text-decoration-none fs-6">
+              {{ count }} supplier{{ 's' if count != 1 else '' }}
+            </a>
+          </td>
+          <td class="text-end">
+            <div class="btn-group btn-group-sm">
+              <button type="button" class="btn btn-outline-secondary rename-mat-btn" data-id="{{ mat.id }}" data-name="{{ mat.name }}">
+                <i class="bi bi-pencil"></i> Rename
+              </button>
+              <form method="post" action="{{ url_for('materials.delete', material_id=mat.id) }}" class="d-inline" onsubmit="return confirm('Delete material {{ mat.name }}?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-outline-danger"><i class="bi bi-trash"></i></button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="3" class="text-center text-muted py-4">No materials found.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Rename Material Modal -->
+<div class="modal fade" id="renameMaterialModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form id="renameMaterialForm" method="post" class="modal-content">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="modal-header">
+        <h5 class="modal-title">Rename Material</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <label class="form-label small fw-medium">New Name</label>
+        <input type="text" id="renameMaterialInput" name="name" class="form-control" required maxlength="120">
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Merge Duplicate Materials Modal -->
+<div class="modal fade" id="mergeMaterialModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="post" action="{{ url_for('materials.merge') }}" class="modal-content">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="modal-header">
+        <h5 class="modal-title">Merge Duplicate Materials</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <label class="form-label small fw-medium">Duplicate Material (will be removed)</label>
+          <select name="source_id" class="form-select" required>
+            <option value="">-- Select source --</option>
+            {% for m in all_materials %}
+              <option value="{{ m.id }}">{{ m.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="form-label small fw-medium">Keep Material (suppliers will move here)</label>
+          <select name="target_id" class="form-select" required>
+            <option value="">-- Select target --</option>
+            {% for m in all_materials %}
+              <option value="{{ m.id }}">{{ m.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Merge Materials</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    const modalEl = document.getElementById("renameMaterialModal");
+    if (!modalEl) return;
+    const modal = new bootstrap.Modal(modalEl);
+    const form = document.getElementById("renameMaterialForm");
+    const input = document.getElementById("renameMaterialInput");
+
+    document.querySelectorAll(".rename-mat-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        form.action = `/materials/${btn.dataset.id}/rename`;
+        input.value = btn.dataset.name;
+        modal.show();
+      });
+    });
+  });
+</script>
+{% endblock %}

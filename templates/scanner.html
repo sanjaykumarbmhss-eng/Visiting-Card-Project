@@ -1,0 +1,447 @@
+{% extends "base.html" %}
+{% block title %}Scan Visiting Card – SmartBiz{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <div class="d-flex align-items-center gap-3">
+    <span class="kpi-icon-pill sb-float-icon" style="animation-delay: 0.2s;"><i data-lucide="scan-line"></i></span>
+    <div>
+      <h1 class="page-heading mb-1">Scan Visiting Card</h1>
+      <p class="text-muted small mb-0">Step 1: Capture Front &amp; Back &rarr; Step 2: Review &amp; Tag Materials &rarr; Step 3: Save</p>
+    </div>
+  </div>
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <a href="{{ url_for('scanner.bulk_dashboard') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-layers me-1"></i>Bulk Queue (500–1,000+ Cards)
+    </a>
+    <span class="badge bg-primary-subtle text-primary fs-6 px-3 py-2 rounded-pill">
+      <i class="bi bi-lightning-charge-fill me-1"></i>
+      <span id="todayScanCount">{{ today_scans_count }}</span> cards scanned today
+    </span>
+  </div>
+</div>
+
+<div id="httpsWarning" class="alert alert-warning d-none" role="alert">
+  <i class="bi bi-shield-exclamation me-1"></i>
+  <strong>Camera requires HTTPS:</strong> Live webcam capture is disabled on insecure HTTP origins. Please use file upload below or open over HTTPS/localhost.
+</div>
+
+<!-- STEP 1: Capture / Upload -->
+<div id="stepCapture">
+  <div class="row g-4">
+    <!-- Front Side -->
+    <div class="col-md-6">
+      <div class="card shadow-sm p-3 h-100">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h2 class="h6 fw-bold mb-0">Front Side <span class="badge text-bg-danger">Required</span></h2>
+        </div>
+
+        <div id="frontDropzone" class="dropzone-box">
+          <div id="frontEmptyWrap">
+            <i class="bi bi-card-image fs-1 text-primary d-block mb-2"></i>
+            <p class="small text-muted mb-3">Drag &amp; drop front image here, or choose an option (JPG, PNG, WEBP, max 5 MB)</p>
+
+            <div class="d-grid gap-2">
+              <label class="btn btn-primary d-md-none">
+                <i class="bi bi-camera-fill me-1"></i> Take Front Photo
+                <input id="frontCameraInput" type="file" accept="image/*" capture="environment" class="d-none">
+              </label>
+              <button id="frontWebcamBtn" type="button" class="btn btn-primary d-none d-md-inline-flex justify-content-center align-items-center">
+                <i class="bi bi-webcam me-1"></i> Capture with Webcam
+              </button>
+              <label class="btn btn-outline-secondary">
+                <i class="bi bi-upload me-1"></i> Upload Front Image
+                <input id="frontFileInput" type="file" accept="image/jpeg,image/png,image/webp" class="d-none">
+              </label>
+            </div>
+          </div>
+
+          <div id="frontPreviewWrap" class="d-none">
+            <img id="frontPreviewImg" src="" alt="Front card preview" class="card-preview-img mb-2">
+            <div>
+              <button id="frontRetakeBtn" type="button" class="btn btn-outline-danger btn-sm">
+                <i class="bi bi-arrow-counterclockwise me-1"></i> Retake / Remove
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Back Side -->
+    <div class="col-md-6">
+      <div class="card shadow-sm p-3 h-100">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h2 class="h6 fw-bold mb-0">Back Side <span class="badge text-bg-secondary">Optional</span></h2>
+        </div>
+
+        <div id="backDropzone" class="dropzone-box">
+          <div id="backEmptyWrap">
+            <i class="bi bi-card-text fs-1 text-secondary d-block mb-2"></i>
+            <p class="small text-muted mb-3">Optional: scan the back side for materials, equipment lists, branch addresses, or GSTIN.</p>
+
+            <div class="d-grid gap-2">
+              <label class="btn btn-outline-primary d-md-none">
+                <i class="bi bi-camera-fill me-1"></i> Take Back Photo
+                <input id="backCameraInput" type="file" accept="image/*" capture="environment" class="d-none">
+              </label>
+              <button id="backWebcamBtn" type="button" class="btn btn-outline-primary d-none d-md-inline-flex justify-content-center align-items-center">
+                <i class="bi bi-webcam me-1"></i> Capture Back with Webcam
+              </button>
+              <label class="btn btn-outline-secondary">
+                <i class="bi bi-upload me-1"></i> Upload Back Image
+                <input id="backFileInput" type="file" accept="image/jpeg,image/png,image/webp" class="d-none">
+              </label>
+            </div>
+          </div>
+
+          <div id="backPreviewWrap" class="d-none">
+            <img id="backPreviewImg" src="" alt="Back card preview" class="card-preview-img mb-2">
+            <div>
+              <button id="backRetakeBtn" type="button" class="btn btn-outline-danger btn-sm">
+                <i class="bi bi-arrow-counterclockwise me-1"></i> Retake / Remove
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mt-4 d-grid d-md-flex justify-content-md-end gap-2">
+    <button id="extractBtn" type="button" class="btn btn-primary btn-lg px-5" disabled>
+      <i class="bi bi-magic me-2"></i>Extract Details with AI OCR
+    </button>
+  </div>
+</div>
+
+<!-- STEP 2: Review & Confirm -->
+<div id="stepReview" class="d-none">
+  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="h5 fw-bold mb-0"><i class="bi bi-check2-square text-primary me-1"></i> Review &amp; Confirm Supplier Details</h2>
+    <div class="d-flex gap-2">
+      <button id="discardScanBtn" type="button" class="btn btn-outline-danger btn-sm">
+        <i class="bi bi-x-circle me-1"></i> Skip / Discard
+      </button>
+      <button id="backToCaptureBtn" type="button" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i> Back to Images
+      </button>
+    </div>
+  </div>
+
+  <!-- OCR Fallback Warning -->
+  <div id="ocrFallbackAlert" class="alert alert-info d-none" role="alert">
+    <i class="bi bi-info-circle-fill me-1"></i>
+    <span id="ocrFallbackMsg"></span>
+  </div>
+
+  <!-- Front/Back Conflict & Additional Phones Notice -->
+  <div id="conflictWarningBox" class="alert alert-warning d-none" role="alert">
+    <i class="bi bi-exclamation-diamond-fill me-1"></i>
+    <strong>Front &amp; Back Values Differ:</strong> Review conflicting values below before saving.
+    <ul id="conflictList" class="mb-0 mt-1 small"></ul>
+  </div>
+
+  <div id="additionalPhonesNote" class="alert alert-secondary d-none small py-2" role="alert">
+    <i class="bi bi-telephone-plus me-1"></i>
+    <strong>Additional Numbers Detected:</strong> <span id="additionalPhonesText"></span>
+  </div>
+
+  <!-- Side-by-Side Duplicate Warning Panel -->
+  <div id="duplicateWarningBox" class="alert alert-warning d-none" role="alert">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+      <div>
+        <i class="bi bi-exclamation-triangle-fill me-1"></i>
+        <strong>Potential Duplicate Supplier Detected!</strong> Compare and choose an action:
+      </div>
+      <div class="d-flex gap-2">
+        <button id="saveAnywayBtn" type="button" class="btn btn-sm btn-warning">Save Anyway</button>
+        <button id="cancelDuplicateBtn" type="button" class="btn btn-sm btn-outline-dark">Cancel / Review</button>
+      </div>
+    </div>
+    <div id="duplicateList"></div>
+  </div>
+
+  <div class="row g-4">
+    <!-- Left Column: Card Previews -->
+    <div class="col-lg-5">
+      <div class="card shadow-sm p-3 sticky-lg-top" style="top: 76px;">
+        <h3 class="h6 fw-bold mb-2">Scanned Card Images</h3>
+        <img id="reviewFrontPreview" src="" alt="Front card" class="card-preview-img mb-2">
+        <img id="reviewBackPreview" src="" alt="Back card" class="card-preview-img d-none mb-2">
+
+        <div class="accordion mt-2" id="rawOcrAccordion">
+          <div class="accordion-item">
+            <h2 class="accordion-header">
+              <button class="accordion-button collapsed py-2 small" type="button" data-bs-toggle="collapse" data-bs-target="#rawOcrCollapse">
+                View Raw OCR Text
+              </button>
+            </h2>
+            <div id="rawOcrCollapse" class="accordion-collapse collapse" data-bs-parent="#rawOcrAccordion">
+              <div class="accordion-body small">
+                <strong>Front:</strong>
+                <pre id="rawTextFront" class="bg-light p-2 rounded small mb-2" style="white-space: pre-wrap;"></pre>
+                <strong>Back:</strong>
+                <pre id="rawTextBack" class="bg-light p-2 rounded small mb-0" style="white-space: pre-wrap;"></pre>
+              </div>
+            </div>
+          </div>
+          {% if config.DEBUG %}
+          <div class="accordion-item">
+            <h2 class="accordion-header">
+              <button class="accordion-button collapsed py-2 small text-primary fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#ocrDebugCollapse">
+                OCR Debug Inspector (Dev Only)
+              </button>
+            </h2>
+            <div id="ocrDebugCollapse" class="accordion-collapse collapse" data-bs-parent="#rawOcrAccordion">
+              <div class="accordion-body small" style="max-height: 460px; overflow-y: auto;">
+                <div class="row g-2 mb-2">
+                  <div class="col-6">
+                    <div class="fw-semibold mb-1">Original (Front)</div>
+                    <img id="debugOrigFront" src="" alt="Debug original" class="img-fluid rounded border d-none">
+                  </div>
+                  <div class="col-6">
+                    <div class="fw-semibold mb-1">Processed (Front)</div>
+                    <img id="debugProcFront" src="" alt="Debug processed" class="img-fluid rounded border d-none">
+                  </div>
+                </div>
+                <div class="fw-semibold mb-1">OCR Passes &amp; Lines (Text / BBox / Confidence)</div>
+                <pre id="debugOcrLines" class="bg-light p-2 rounded small mb-2" style="white-space: pre-wrap; max-height: 150px; overflow-y: auto;"></pre>
+                <div class="fw-semibold mb-1">Extracted Fields &amp; Validation</div>
+                <pre id="debugValidationJson" class="bg-light p-2 rounded small mb-2" style="white-space: pre-wrap; max-height: 150px; overflow-y: auto;"></pre>
+                <div class="fw-semibold mb-1">Final Merged JSON</div>
+                <pre id="debugMergedJson" class="bg-light p-2 rounded small mb-0" style="white-space: pre-wrap; max-height: 120px; overflow-y: auto;"></pre>
+              </div>
+            </div>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column: Editable Form -->
+    <div class="col-lg-7">
+      <form id="reviewForm" class="card shadow-sm p-3 p-md-4">
+        <p class="small text-muted mb-3">
+          Fields in <span class="badge text-bg-warning">amber</span> have lower OCR or ML confidence (&lt; {{ (confidence_threshold * 100)|int }}%) or need manual verification. Confirm or edit before saving.
+        </p>
+
+        <div class="row g-3">
+          <!-- Primary & Contact Details -->
+          <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label for="field_company_name" class="form-label small fw-semibold mb-0">Company Name</label>
+              <span id="conf_company_name" class="badge text-bg-secondary confidence-badge"></span>
+            </div>
+            <input type="text" class="form-control" id="field_company_name" name="company_name">
+            <div id="warn_company_name" class="small text-danger mt-1 d-none"></div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label for="field_primary_contact_person" class="form-label small fw-semibold mb-0">Contact Person</label>
+              <span id="conf_primary_contact_person" class="badge text-bg-secondary confidence-badge"></span>
+            </div>
+            <input type="text" class="form-control" id="field_primary_contact_person" name="primary_contact_person">
+            <div id="warn_primary_contact_person" class="small text-danger mt-1 d-none"></div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label for="field_designation" class="form-label small fw-semibold mb-0">Designation</label>
+              <span id="conf_designation" class="badge text-bg-secondary confidence-badge"></span>
+            </div>
+            <input type="text" class="form-control" id="field_designation" name="designation">
+            <div id="warn_designation" class="small text-danger mt-1 d-none"></div>
+          </div>
+
+          <div class="col-md-4">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label for="field_primary_mobile" class="form-label small fw-semibold mb-0">Primary Mobile</label>
+              <span id="conf_primary_mobile" class="badge text-bg-secondary confidence-badge"></span>
+            </div>
+            <input type="tel" class="form-control" id="field_primary_mobile" name="primary_mobile">
+            <div id="warn_primary_mobile" class="small text-danger mt-1 d-none"></div>
+          </div>
+
+          <div class="col-md-4">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label for="field_secondary_mobile" class="form-label small fw-semibold mb-0">Secondary Mobile</label>
+              <span id="conf_secondary_mobile" class="badge text-bg-secondary confidence-badge"></span>
+            </div>
+            <input type="tel" class="form-control" id="field_secondary_mobile" name="secondary_mobile">
+            <div id="warn_secondary_mobile" class="small text-danger mt-1 d-none"></div>
+          </div>
+
+          <div class="col-md-4">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label for="field_landline" class="form-label small fw-semibold mb-0">Landline</label>
+              <span id="conf_landline" class="badge text-bg-secondary confidence-badge"></span>
+            </div>
+            <input type="tel" class="form-control" id="field_landline" name="landline">
+            <div id="warn_landline" class="small text-danger mt-1 d-none"></div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label for="field_email" class="form-label small fw-semibold mb-0">Email ID</label>
+              <span id="conf_email" class="badge text-bg-secondary confidence-badge"></span>
+            </div>
+            <input type="email" class="form-control" id="field_email" name="email">
+            <div id="warn_email" class="small text-danger mt-1 d-none"></div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label for="field_website" class="form-label small fw-semibold mb-0">Website</label>
+              <span id="conf_website" class="badge text-bg-secondary confidence-badge"></span>
+            </div>
+            <input type="text" class="form-control" id="field_website" name="website">
+            <div id="warn_website" class="small text-danger mt-1 d-none"></div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label for="field_gst_number" class="form-label small fw-semibold mb-0">GSTIN</label>
+              <span id="conf_gst_number" class="badge text-bg-secondary confidence-badge"></span>
+            </div>
+            <input type="text" class="form-control" id="field_gst_number" name="gst_number">
+            <div id="warn_gst_number" class="small text-danger mt-1 d-none"></div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label for="field_equipment_supplied" class="form-label small fw-semibold mb-0">Products / Materials Supplied</label>
+              <span id="conf_equipment_supplied" class="badge text-bg-secondary confidence-badge"></span>
+            </div>
+            <input type="text" class="form-control" id="field_equipment_supplied" name="equipment_supplied" placeholder="Auto-detected products &amp; services">
+            <div id="warn_equipment_supplied" class="small text-danger mt-1 d-none"></div>
+          </div>
+
+          <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label for="field_full_address" class="form-label small fw-semibold mb-0">Full Address</label>
+              <span id="conf_full_address" class="badge text-bg-secondary confidence-badge"></span>
+            </div>
+            <textarea class="form-control" id="field_full_address" name="full_address" rows="2"></textarea>
+            <div id="warn_full_address" class="small text-danger mt-1 d-none"></div>
+          </div>
+
+          <div class="col-md-3">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label for="field_city" class="form-label small fw-semibold mb-0">City</label>
+              <span id="conf_city" class="badge text-bg-secondary confidence-badge"></span>
+            </div>
+            <input type="text" class="form-control" id="field_city" name="city">
+          </div>
+
+          <div class="col-md-3">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label for="field_district" class="form-label small fw-semibold mb-0">District</label>
+              <span id="conf_district" class="badge text-bg-secondary confidence-badge"></span>
+            </div>
+            <input type="text" class="form-control" id="field_district" name="district">
+          </div>
+
+          <div class="col-md-3">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label for="field_state" class="form-label small fw-semibold mb-0">State</label>
+              <span id="conf_state" class="badge text-bg-secondary confidence-badge"></span>
+            </div>
+            <input type="text" class="form-control" id="field_state" name="state">
+          </div>
+
+          <div class="col-md-3">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label for="field_pin_code" class="form-label small fw-semibold mb-0">PIN Code</label>
+              <span id="conf_pin_code" class="badge text-bg-secondary confidence-badge"></span>
+            </div>
+            <input type="text" class="form-control" id="field_pin_code" name="pin_code">
+          </div>
+
+          <!-- Material Tags & Categories -->
+          <div class="col-12">
+            <label for="materialTagInput" class="form-label small fw-semibold mb-1">
+              Material Supplier – What Type (Tags) <span class="text-muted fw-normal">(press Enter or comma to add)</span>
+            </label>
+            <div id="materialTagsContainer" class="d-flex flex-wrap gap-1 mb-2"></div>
+            <input type="text" id="materialTagInput" class="form-control" list="materialsDatalist" placeholder="Type e.g. Industrial Motors, Pumps, Bearings...">
+            <datalist id="materialsDatalist">
+              {% for mat in materials %}
+                <option value="{{ mat.name }}">
+              {% endfor %}
+            </datalist>
+          </div>
+
+          <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label class="form-label small fw-semibold mb-0">Business Category (multiple allowed)</label>
+              <span id="conf_business_category" class="badge text-bg-secondary confidence-badge"></span>
+            </div>
+            <div class="border rounded p-2 bg-light d-flex flex-wrap gap-3" style="max-height: 150px; overflow-y: auto;">
+              {% for cat in categories %}
+              <div class="form-check">
+                <input class="form-check-input category-checkbox" type="checkbox" name="category_ids" value="{{ cat.id }}" id="cat_{{ cat.id }}">
+                <label class="form-check-label small" for="cat_{{ cat.id }}">{{ cat.name }}</label>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label for="field_secondary_contact_person" class="form-label small fw-medium mb-0">Secondary Contact Person</label>
+              <span id="conf_secondary_contact_person" class="badge text-bg-secondary confidence-badge"></span>
+            </div>
+            <input type="text" class="form-control" id="field_secondary_contact_person" name="secondary_contact_person">
+          </div>
+
+          <div class="col-md-6">
+            <label for="field_notes" class="form-label small fw-medium mb-1">Internal Notes (Optional)</label>
+            <input type="text" class="form-control" id="field_notes" name="notes" placeholder="e.g., Met at Industrial Expo">
+          </div>
+        </div>
+
+        <div class="mt-4 d-flex flex-wrap justify-content-end gap-2">
+          <button type="button" id="saveAndViewBtn" class="btn btn-outline-primary btn-lg px-4 fw-semibold">
+            <i class="bi bi-eye me-1"></i>Save &amp; View
+          </button>
+          <button type="button" id="saveAndNextBtn" class="btn btn-success btn-lg px-4 fw-semibold">
+            <i class="bi bi-arrow-right-circle-fill me-1"></i>Save &amp; Scan Next
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Desktop Webcam Modal -->
+<div class="modal fade" id="webcamModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Align Visiting Card Inside Frame</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body text-center">
+        <div class="camera-container">
+          <video id="webcamVideo" autoplay playsinline muted></video>
+          <div class="card-framing-guide">
+            <span>Place visiting card inside dashed box</span>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button id="snapPhotoBtn" type="button" class="btn btn-primary px-4">
+          <i class="bi bi-camera-fill me-1"></i> Capture Photo
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/scanner.js', v='20261203a') }}"></script>
+{% endblock %}

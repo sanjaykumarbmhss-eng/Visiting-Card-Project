@@ -1,0 +1,198 @@
+card_id,side,text,label,ocr_confidence,source,verified,split
+bc_test_000,front,TIO,website,0.7242,ultralytics_ndjson,False,test
+bc_test_000,front,"2011ElCaminoReal,PaloA/to,CA94306·Tel:(650)853-3000",other,0.887,ultralytics_ndjson,False,test
+bc_test_000,front,www.bikeconnection.net,website,0.8949,ultralytics_ndjson,False,test
+bc_test_000,front,BOBPHILLIPS,contact_person,0.879,ultralytics_ndjson,False,test
+bc_test_000,front,Supervisor,designation,0.8813,ultralytics_ndjson,False,test
+bc_test_001,front,THECOUNTER,company_name,0.8274,ultralytics_ndjson,False,test
+bc_test_001,front,MergsfilMondots,company_name,0.5925,ultralytics_ndjson,False,test
+bc_test_002,front,Iprogran,other,0.7857,ultralytics_ndjson,False,test
+bc_test_002,front,intofw,other,0.6961,ultralytics_ndjson,False,test
+bc_test_002,front,"copes,w",other,0.786,ultralytics_ndjson,False,test
+bc_test_002,front,b0isthe,other,0.7133,ultralytics_ndjson,False,test
+bc_test_002,front,ospeng,other,0.6796,ultralytics_ndjson,False,test
+bc_test_002,front,ram.,other,0.7969,ultralytics_ndjson,False,test
+bc_test_002,front,Processin,other,0.8128,ultralytics_ndjson,False,test
+bc_test_002,front,IntelligentSensingSystemsUnit,other,0.9463,ultralytics_ndjson,False,test
+bc_test_002,front,TheSecondDepartmentof SystemsResearch,contact_person,0.9056,ultralytics_ndjson,False,test
+bc_test_002,front,meseATAracksarepartof thescalable,other,0.9168,ultralytics_ndjson,False,test
+bc_test_002,front,burposeFPGAsignal proce,other,0.8744,ultralytics_ndjson,False,test
+bc_test_002,front,HITACHI,email,0.8448,ultralytics_ndjson,False,test
+bc_test_002,front,lnspiretheNext,other,0.832,ultralytics_ndjson,False,test
+bc_test_002,front,Hideaki Kido,other,0.868,ultralytics_ndjson,False,test
+bc_test_002,front,HitachiResearchLaboratory,other,0.8528,ultralytics_ndjson,False,test
+bc_test_002,front,"Hitachi,Ltd",other,0.7973,ultralytics_ndjson,False,test
+bc_test_002,front,"1-1,Omika-cho7-chome,Hitachi-shi",other,0.8895,ultralytics_ndjson,False,test
+bc_test_002,front,"lbaraki-ken,319-1292Japan",other,0.8641,ultralytics_ndjson,False,test
+bc_test_002,front,SERENDIPisrone,other,0.8422,ultralytics_ndjson,False,test
+bc_test_002,front,FAX:81294527608,other,0.9037,ultralytics_ndjson,False,test
+bc_test_002,front,E-mail:hideaki.kido.fx@hitachi.com,email,0.9081,ultralytics_ndjson,False,test
+bc_test_002,front,TEL:81294525111ex6086,other,0.9059,ultralytics_ndjson,False,test
+bc_test_002,front,www.hitachi.co.jp/rd/hrl/,website,0.9073,ultralytics_ndjson,False,test
+bc_test_002,front,beu,other,0.6243,ultralytics_ndjson,False,test
+bc_test_002,front,na,other,0.6635,ultralytics_ndjson,False,test
+bc_test_002,front,uiet,other,0.6899,ultralytics_ndjson,False,test
+bc_test_002,front,ning,other,0.696,ultralytics_ndjson,False,test
+bc_test_003,front,Ph:412-621-1356,other,0.8694,ultralytics_ndjson,False,test
+bc_test_003,front,Fax:412-621-2410,other,0.8895,ultralytics_ndjson,False,test
+bc_test_003,front,"MARKD.MALVIN,D.M.D",company_name,0.8473,ultralytics_ndjson,False,test
+bc_test_003,front,ComprehensiveDental Care,company_name,0.8792,ultralytics_ndjson,False,test
+bc_test_003,front,OfficeHours,company_name,0.9048,ultralytics_ndjson,False,test
+bc_test_003,front,410S.CraigSt.Suite102,company_name,0.9078,ultralytics_ndjson,False,test
+bc_test_003,front,ByAppointment,company_name,0.9013,ultralytics_ndjson,False,test
+bc_test_003,front,"Pittsburgh,PA15213",company_name,0.8985,ultralytics_ndjson,False,test
+bc_test_004,front,Medltarrayan,company_name,0.6324,ultralytics_ndjson,False,test
+bc_test_004,front,WRAPS,other,0.5413,ultralytics_ndjson,False,test
+bc_test_005,front,STANFORD,email,0.795,ultralytics_ndjson,False,test
+bc_test_005,front,JIMKENT,email,0.7609,ultralytics_ndjson,False,test
+bc_test_005,front,rutourframe,other,0.748,ultralytics_ndjson,False,test
+bc_test_005,front,nodatethem,other,0.8601,ultralytics_ndjson,False,test
+bc_test_005,front,Media Librarian,contact_person,0.9135,ultralytics_ndjson,False,test
+bc_test_005,front,MEDIA&MICROTEXT,other,0.8997,ultralytics_ndjson,False,test
+bc_test_005,front,StanfordUniversity Libraries,other,0.9277,ultralytics_ndjson,False,test
+bc_test_005,front,73GreenLibraryEast,other,0.9109,ultralytics_ndjson,False,test
+bc_test_005,front,"Stanford,CA94305-6068",other,0.8643,ultralytics_ndjson,False,test
+bc_test_005,front,CturalPrimitives,company_name,0.9084,ultralytics_ndjson,False,test
+bc_test_005,front,ERSITY,other,0.7448,ultralytics_ndjson,False,test
+bc_test_005,front,T650.725.7263,other,0.8616,ultralytics_ndjson,False,test
+bc_test_005,front,jimkent@stanford.edu,email,0.8917,ultralytics_ndjson,False,test
+bc_test_005,front,1891,other,0.7984,ultralytics_ndjson,False,test
+bc_test_005,front,CUDA,other,0.79,ultralytics_ndjson,False,test
+bc_test_005,front,Transfers to,other,0.835,ultralytics_ndjson,False,test
+bc_test_005,front,Statem,other,0.7746,ultralytics_ndjson,False,test
+bc_test_005,front,Kernel Pa,other,0.824,ultralytics_ndjson,False,test
+bc_test_006,front,STARBUCKSImunes,other,0.7266,ultralytics_ndjson,False,test
+bc_test_006,front,Download Code,contact_person,0.7833,ultralytics_ndjson,False,test
+bc_test_006,front,7TKN9XFN147K,company_name,0.6764,ultralytics_ndjson,False,test
+bc_test_007,front,00,other,0.5347,ultralytics_ndjson,False,test
+bc_test_007,front,he,other,0.6569,ultralytics_ndjson,False,test
+bc_test_007,front,92,other,0.5669,ultralytics_ndjson,False,test
+bc_test_008,front,STANFORD,email,0.8859,ultralytics_ndjson,False,test
+bc_test_008,front,Jeonghun Noh,address,0.863,ultralytics_ndjson,False,test
+bc_test_008,front,UNIVERSITY,other,0.8487,ultralytics_ndjson,False,test
+bc_test_008,front,Ph.D.candidate,other,0.8841,ultralytics_ndjson,False,test
+bc_test_008,front,Department of Electrical Ergineering,other,0.8979,ultralytics_ndjson,False,test
+bc_test_008,front,"Packard240,350SerraMall",other,0.8844,ultralytics_ndjson,False,test
+bc_test_008,front,"Stanford,CA94305",company_name,0.8648,ultralytics_ndjson,False,test
+bc_test_008,front,650-723-3476,other,0.8593,ultralytics_ndjson,False,test
+bc_test_008,front,http://www.staniord.edt:/~jhnoh,website,0.875,ultralytics_ndjson,False,test
+bc_test_008,front,jhnoh@stanford.edu,email,0.9107,ultralytics_ndjson,False,test
+bc_test_009,front,InspiretheNext,company_name,0.8494,ultralytics_ndjson,False,test
+bc_test_009,front,HITACHI,company_name,0.868,ultralytics_ndjson,False,test
+bc_test_009,front,TomokazuMurakami,company_name,0.8435,ultralytics_ndjson,False,test
+bc_test_009,front,mbeddedSysiemReseaichDeparimsnt,company_name,0.7349,ultralytics_ndjson,False,test
+bc_test_009,front,osearcher,other,0.7307,ultralytics_ndjson,False,test
+bc_test_009,front,mbeddedysiem,other,0.5233,ultralytics_ndjson,False,test
+bc_test_009,front,"Dnachi,LidCerd",other,0.5237,ultralytics_ndjson,False,test
+bc_test_009,front,earshLahoratory,other,0.5766,ultralytics_ndjson,False,test
+bc_test_009,front,tekohama-shi,other,0.5195,ultralytics_ndjson,False,test
+bc_test_009,front,ndia.,other,0.6131,ultralytics_ndjson,False,test
+bc_test_009,front,ingand,other,0.6618,ultralytics_ndjson,False,test
+bc_test_009,front,ens,other,0.6662,ultralytics_ndjson,False,test
+bc_test_009,front,osdedu,other,0.519,ultralytics_ndjson,False,test
+bc_test_009,front,Chitaohicom,other,0.6509,ultralytics_ndjson,False,test
+bc_test_009,front,1-46866-1668,other,0.6974,ultralytics_ndjson,False,test
+bc_test_009,front,andan,other,0.5932,ultralytics_ndjson,False,test
+bc_test_009,front,electrical,other,0.7635,ultralytics_ndjson,False,test
+bc_test_009,front,hom,other,0.5567,ultralytics_ndjson,False,test
+bc_test_009,front,lers,other,0.6312,ultralytics_ndjson,False,test
+bc_test_009,front,associate,other,0.798,ultralytics_ndjson,False,test
+bc_test_009,front,1983respectiv,other,0.763,ultralytics_ndjson,False,test
+bc_test_009,front,He,company_name,0.6131,ultralytics_ndjson,False,test
+bc_test_009,front,He,company_name,0.5657,ultralytics_ndjson,False,test
+bc_test_009,front,homthe,other,0.7668,ultralytics_ndjson,False,test
+bc_test_009,front,ed his,other,0.7813,ultralytics_ndjson,False,test
+bc_test_009,front,bachel,other,0.7881,ultralytics_ndjson,False,test
+bc_test_009,front,ems,other,0.5662,ultralytics_ndjson,False,test
+bc_test_009,front,1979,other,0.5692,ultralytics_ndjson,False,test
+bc_test_009,front,the,company_name,0.702,ultralytics_ndjson,False,test
+bc_test_009,front,the,company_name,0.7162,ultralytics_ndjson,False,test
+bc_test_009,front,engne,other,0.7115,ultralytics_ndjson,False,test
+bc_test_009,front,ece,other,0.6542,ultralytics_ndjson,False,test
+bc_test_009,front,Cente,other,0.6495,ultralytics_ndjson,False,test
+bc_test_010,front,"Wwesome Lid,",contact_person,0.7188,ultralytics_ndjson,False,test
+bc_test_010,front,YourTrueFhiendnTheDgtal hye,company_name,0.6458,ultralytics_ndjson,False,test
+bc_test_010,front,147,company_name,0.6322,ultralytics_ndjson,False,test
+bc_test_010,front,1650-996700,address,0.5882,ultralytics_ndjson,False,test
+bc_test_011,front,Alexis Beckman,company_name,0.8875,ultralytics_ndjson,False,test
+bc_test_011,front,yogurt-in-chief,company_name,0.833,ultralytics_ndjson,False,test
+bc_test_011,front,t650.324.0440,company_name,0.816,ultralytics_ndjson,False,test
+bc_test_011,front,f650.324.0448,company_name,0.8518,ultralytics_ndjson,False,test
+bc_test_011,front,info@culturefrozenyogurt.com,email,0.9521,ultralytics_ndjson,False,test
+bc_test_011,front,www.culturefrozenyogurt.com,website,0.9199,ultralytics_ndjson,False,test
+bc_test_011,front,340 S.California Avenue,address,0.8458,ultralytics_ndjson,False,test
+bc_test_011,front,Palo AltoCalifornia 94306,other,0.8548,ultralytics_ndjson,False,test
+bc_test_011,front,0o0%recyeledpostconsumerfiber,other,0.8819,ultralytics_ndjson,False,test
+bc_test_012,front,btnaccess,email,0.845,ultralytics_ndjson,False,test
+bc_test_012,front,Beyond the Network Limited,company_name,0.8669,ultralytics_ndjson,False,test
+bc_test_012,front,JimitGan,company_name,0.8026,ultralytics_ndjson,False,test
+bc_test_012,front,"20thFloor,EastExchangeTower",company_name,0.9252,ultralytics_ndjson,False,test
+bc_test_012,front,APEMEA,company_name,0.8458,ultralytics_ndjson,False,test
+bc_test_012,front,38LeightonRoad,company_name,0.9261,ultralytics_ndjson,False,test
+bc_test_012,front,"Causeway Bay,HongKong",contact_person,0.903,ultralytics_ndjson,False,test
+bc_test_012,front,+912256510827,phone,0.8298,ultralytics_ndjson,False,test
+bc_test_012,front,+912256510826,secondary_phone,0.8603,ultralytics_ndjson,False,test
+bc_test_012,front,+919820744226,other,0.8633,ultralytics_ndjson,False,test
+bc_test_012,front,igandhi@btnaccess.com,email,0.8786,ultralytics_ndjson,False,test
+bc_test_012,front,www.btnaccess.com,website,0.9241,ultralytics_ndjson,False,test
+bc_test_012,front,APCCWcomp,other,0.8178,ultralytics_ndjson,False,test
+bc_test_013,front,htipa/sanfrancisco.vivinavi.com,website,0.9007,ultralytics_ndjson,False,test
+bc_test_014,front,Casey Smith,contact_person,0.8147,ultralytics_ndjson,False,test
+bc_test_014,front,ACCOUNT EXECUTIVE,designation,0.9047,ultralytics_ndjson,False,test
+bc_test_014,front,9ZS CALIFORNIA AVENUE,address,0.7163,ultralytics_ndjson,False,test
+bc_test_014,front,650-654-3210,other,0.8868,ultralytics_ndjson,False,test
+bc_test_014,front,PALOALIO.CA92381,other,0.7835,ultralytics_ndjson,False,test
+bc_test_014,front,HUMMINGBIRD.COM,email,0.893,ultralytics_ndjson,False,test
+bc_test_014,front,LIPSUM@HUMMINGBIRD.COM,email,0.911,ultralytics_ndjson,False,test
+bc_test_015,front,Carla Lowery,contact_person,0.8476,ultralytics_ndjson,False,test
+bc_test_015,front,CwstomerRepresentatice,other,0.8421,ultralytics_ndjson,False,test
+bc_test_015,front,ACN,website,0.7414,ultralytics_ndjson,False,test
+bc_test_015,front,IndependentRepresentative,other,0.8817,ultralytics_ndjson,False,test
+bc_test_015,front,L.F Services,other,0.8433,ultralytics_ndjson,False,test
+bc_test_015,front,Address,other,0.8537,ultralytics_ndjson,False,test
+bc_test_015,front,"Brooklyn,N",other,0.8333,ultralytics_ndjson,False,test
+bc_test_015,front,USA,other,0.7419,ultralytics_ndjson,False,test
+bc_test_015,front,718-501-2081,other,0.8349,ultralytics_ndjson,False,test
+bc_test_015,front,347-706-3383,other,0.8571,ultralytics_ndjson,False,test
+bc_test_015,front,E-Mail clowerv4l@verizon.net,email,0.8767,ultralytics_ndjson,False,test
+bc_test_015,front,Website carladigital.acnret.com,website,0.934,ultralytics_ndjson,False,test
+bc_test_016,front,iOnlinel..Available:.httn://www.mathworks.com/a,other,0.8747,ultralytics_ndjson,False,test
+bc_test_016,front,[9]TheMathWorks(2009).Para1e,other,0.8652,ultralytics_ndjson,False,test
+bc_test_016,front,andBrad,other,0.7712,ultralytics_ndjson,False,test
+bc_test_016,front,esedde,other,0.6167,ultralytics_ndjson,False,test
+bc_test_016,front,CumhuryetCd.,other,0.8662,ultralytics_ndjson,False,test
+bc_test_016,front,Cd.,other,0.6118,ultralytics_ndjson,False,test
+bc_test_016,front,Cd.No:7IC,address,0.825,ultralytics_ndjson,False,test
+bc_test_016,front,Next to Crystal hotel,company_name,0.8651,ultralytics_ndjson,False,test
+bc_test_016,front,TalimhaneTaksim/iSTANBUL,company_name,0.8953,ultralytics_ndjson,False,test
+bc_test_016,front,Tel:(+90) 212 235 27 41,phone,0.868,ultralytics_ndjson,False,test
+bc_test_016,front,Opening Hours:,contact_person,0.8762,ultralytics_ndjson,False,test
+bc_test_016,front,Open everyday:11:00-23:00,other,0.871,ultralytics_ndjson,False,test
+bc_test_016,front,Sundays: 14:00 - 23:00,other,0.8956,ultralytics_ndjson,False,test
+bc_test_016,front,www.musafirindian.com,website,0.9322,ultralytics_ndjson,False,test
+bc_test_016,front,musafir@istanbul.com,email,0.9013,ultralytics_ndjson,False,test
+bc_test_016,front,sr,other,0.5907,ultralytics_ndjson,False,test
+bc_test_016,front,ISIS+,other,0.5426,ultralytics_ndjson,False,test
+bc_test_016,front,ns,other,0.5438,ultralytics_ndjson,False,test
+bc_test_016,front,INDIAN,website,0.7987,ultralytics_ndjson,False,test
+bc_test_016,front,Bankas,other,0.8478,ultralytics_ndjson,False,test
+bc_test_016,front,Taksim,company_name,0.8493,ultralytics_ndjson,False,test
+bc_test_016,front,Receppasa,other,0.8761,ultralytics_ndjson,False,test
+bc_test_016,front,Cd.,other,0.5093,ultralytics_ndjson,False,test
+bc_test_016,front,Lamartin,other,0.8548,ultralytics_ndjson,False,test
+bc_test_016,front,el,company_name,0.6201,ultralytics_ndjson,False,test
+bc_test_016,front,ceivedhisbachelor,other,0.8999,ultralytics_ndjson,False,test
+bc_test_017,front,APOINTAENT,other,0.7598,ultralytics_ndjson,False,test
+bc_test_017,front,NevMah,other,0.5513,ultralytics_ndjson,False,test
+bc_test_017,front,10,other,0.5948,ultralytics_ndjson,False,test
+bc_test_017,front,65022,other,0.5516,ultralytics_ndjson,False,test
+bc_test_018,front,Tloe,company_name,0.5093,ultralytics_ndjson,False,test
+bc_test_018,front,Examiner,company_name,0.8492,ultralytics_ndjson,False,test
+bc_test_018,front,Takeharu YAMAMOTO,company_name,0.8452,ultralytics_ndjson,False,test
+bc_test_018,front,Japan PatentOffice,contact_person,0.8379,ultralytics_ndjson,False,test
+bc_test_018,front,CELL-PHONE:6504687208USAU,phone,0.841,ultralytics_ndjson,False,test
+bc_test_018,front,343KasumigasekiChhodoluToyo1008015JAPAN,other,0.668,ultralytics_ndjson,False,test
+bc_test_018,front,E-mayamamoto,other,0.6867,ultralytics_ndjson,False,test
+bc_test_018,front,+81-80-3450-4412UA2A59,secondary_phone,0.7743,ultralytics_ndjson,False,test
+bc_test_019,front,BAY TECH INSURANCE,company_name,0.882,ultralytics_ndjson,False,test
+bc_test_019,front,SERVICES,company_name,0.7146,ultralytics_ndjson,False,test

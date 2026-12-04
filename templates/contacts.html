@@ -1,0 +1,287 @@
+{% extends "base.html" %}
+{% block title %}All Suppliers – SmartBiz{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div class="d-flex align-items-center gap-3">
+    <span class="kpi-icon-pill sb-float-icon" style="animation-delay: 0.3s;"><i data-lucide="building-2"></i></span>
+    <div>
+      <h1 class="page-heading mb-1">All Suppliers ({{ pagination.total }})</h1>
+      <p class="text-muted small mb-0">Search by company, phone, GSTIN, city, or materials supplied.</p>
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#categoriesModal">
+      <i class="bi bi-tags me-1"></i> Categories
+    </button>
+    <a href="{{ url_for('contacts.export', fmt='csv', **filters) }}" class="btn btn-outline-primary" data-loading-message="Preparing CSV file..." data-loading-auto-hide="2200">
+      <i class="bi bi-filetype-csv me-1"></i> CSV
+    </a>
+    <a href="{{ url_for('contacts.export', fmt='xlsx', **filters) }}" class="btn btn-outline-success" data-loading-message="Preparing Excel file..." data-loading-auto-hide="2200">
+      <i class="bi bi-file-earmark-excel me-1"></i> XLSX
+    </a>
+    <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#addManualSupplierModal">
+      <i class="bi bi-person-plus me-1"></i> Add Manually
+    </button>
+    <a href="{{ url_for('scanner.index') }}" class="btn btn-primary">
+      <i class="bi bi-camera-fill me-1"></i> Scan Card
+    </a>
+  </div>
+</div>
+
+<!-- Search & Filters -->
+<form method="get" action="{{ url_for('contacts.index') }}" class="card shadow-sm p-3 mb-4" data-loading-message="Searching suppliers...">
+  <div class="row g-2">
+    <div class="col-md-4">
+      <input type="search" name="q" value="{{ filters.q }}" class="form-control" placeholder="Search company, name, phone, GST, material...">
+    </div>
+    <div class="col-6 col-md-2">
+      <select name="material_id" class="form-select">
+        <option value="">All Materials</option>
+        {% for mat in materials %}
+          <option value="{{ mat.id }}" {% if filters.material_id == mat.id|string %}selected{% endif %}>{{ mat.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <select name="category_id" class="form-select">
+        <option value="">All Categories</option>
+        {% for cat in categories %}
+          <option value="{{ cat.id }}" {% if filters.category_id == cat.id|string %}selected{% endif %}>{{ cat.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <select name="city" class="form-select">
+        <option value="">All Cities</option>
+        {% for c in distinct_cities %}
+          <option value="{{ c }}" {% if filters.city == c %}selected{% endif %}>{{ c }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <select name="state" class="form-select">
+        <option value="">All States</option>
+        {% for s in distinct_states %}
+          <option value="{{ s }}" {% if filters.state == s %}selected{% endif %}>{{ s }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <input type="date" name="date_from" value="{{ filters.date_from }}" class="form-control" title="From date">
+    </div>
+    <div class="col-6 col-md-2">
+      <input type="date" name="date_to" value="{{ filters.date_to }}" class="form-control" title="To date">
+    </div>
+    <div class="col-6 col-md-2">
+      <select name="sort" class="form-select">
+        <option value="newest" {% if filters.sort == 'newest' %}selected{% endif %}>Newest First</option>
+        <option value="oldest" {% if filters.sort == 'oldest' %}selected{% endif %}>Oldest First</option>
+        <option value="company_asc" {% if filters.sort == 'company_asc' %}selected{% endif %}>Company (A-Z)</option>
+        <option value="name_asc" {% if filters.sort == 'name_asc' %}selected{% endif %}>Name (A-Z)</option>
+      </select>
+    </div>
+    <div class="col-12 col-md-6 d-flex gap-2 justify-content-md-end">
+      <a href="{{ url_for('contacts.index') }}" class="btn btn-outline-secondary flex-fill flex-md-grow-0">Reset</a>
+      <button type="submit" class="btn btn-primary px-4 flex-fill flex-md-grow-0"><i class="bi bi-funnel me-1"></i> Apply</button>
+    </div>
+  </div>
+</form>
+
+{% if contacts %}
+  <!-- Desktop Table View -->
+  <div class="card shadow-sm d-none d-md-block">
+    <div class="table-responsive">
+      <table class="table saas-table mb-0">
+        <thead>
+          <tr>
+            <th>Company / Contact</th>
+            <th>Phone &amp; Email</th>
+            <th>Materials &amp; Categories</th>
+            <th>Location / GST</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in contacts %}
+          <tr>
+            <td>
+              <a href="{{ url_for('contacts.detail', contact_id=c.id) }}" class="fw-semibold text-decoration-none text-dark">
+                {{ c.company_name or 'Unnamed Company' }}
+              </a>
+              <div class="small text-muted">
+                {{ c.primary_contact_person or '' }}{% if c.designation %} &middot; {{ c.designation }}{% endif %}
+              </div>
+            </td>
+            <td>
+              {% if c.primary_mobile %}<div><a href="tel:{{ c.primary_mobile }}" class="text-decoration-none">{{ c.primary_mobile }}</a></div>{% endif %}
+              {% if c.email %}<div class="small"><a href="mailto:{{ c.email }}" class="text-muted text-decoration-none">{{ c.email }}</a></div>{% endif %}
+            </td>
+            <td>
+              <div class="d-flex flex-wrap gap-1">
+                {% for m in c.materials[:3] %}
+                  <span class="badge bg-primary-subtle text-primary">{{ m.name }}</span>
+                {% endfor %}
+                {% if c.materials|length > 3 %}
+                  <span class="badge text-bg-light border">+{{ c.materials|length - 3 }}</span>
+                {% endif %}
+                {% for cat in c.categories[:2] %}
+                  <span class="badge text-bg-light border">{{ cat.name }}</span>
+                {% endfor %}
+              </div>
+            </td>
+            <td class="small">
+              <div>{{ c.city or '' }}{% if c.city and c.state %}, {% endif %}{{ c.state or '' }}</div>
+              {% if c.gst_number %}<div class="font-monospace text-muted">{{ c.gst_number }}</div>{% endif %}
+            </td>
+            <td class="text-end">
+              <div class="btn-group btn-group-sm">
+                {% if c.whatsapp_number %}
+                  <a href="https://wa.me/{{ c.whatsapp_number }}" target="_blank" rel="noopener" class="btn btn-outline-success" title="WhatsApp"><i class="bi bi-whatsapp"></i></a>
+                {% endif %}
+                <a href="{{ url_for('contacts.detail', contact_id=c.id) }}" class="btn btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
+                <button type="button" class="btn btn-outline-danger delete-contact-btn" data-id="{{ c.id }}" data-name="{{ c.company_name or c.primary_contact_person or 'this supplier' }}" title="Delete">
+                  <i class="bi bi-trash"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Mobile Card View -->
+  <div class="d-md-none d-flex flex-column gap-3">
+    {% for c in contacts %}
+    <div class="card shadow-sm p-3">
+      <div class="d-flex justify-content-between align-items-start gap-2">
+        <div>
+          <a href="{{ url_for('contacts.detail', contact_id=c.id) }}" class="fw-bold text-decoration-none text-dark fs-6">
+            {{ c.company_name or c.primary_contact_person or 'Unnamed Supplier' }}
+          </a>
+          {% if c.primary_contact_person and c.company_name %}
+            <div class="small text-muted">{{ c.primary_contact_person }}{% if c.designation %} ({{ c.designation }}){% endif %}</div>
+          {% endif %}
+        </div>
+      </div>
+      <div class="d-flex flex-wrap gap-1 mt-2">
+        {% for m in c.materials[:4] %}
+          <span class="badge bg-primary-subtle text-primary">{{ m.name }}</span>
+        {% endfor %}
+      </div>
+      <div class="small text-muted mt-1">{{ c.city or '' }}{% if c.city and c.state %}, {% endif %}{{ c.state or '' }}</div>
+      <div class="d-flex gap-2 mt-3">
+        {% if c.primary_mobile %}
+          <a href="tel:{{ c.primary_mobile }}" class="btn btn-outline-primary flex-fill"><i class="bi bi-telephone"></i> Call</a>
+        {% endif %}
+        {% if c.whatsapp_number %}
+          <a href="https://wa.me/{{ c.whatsapp_number }}" target="_blank" rel="noopener" class="btn btn-outline-success flex-fill"><i class="bi bi-whatsapp"></i> WhatsApp</a>
+        {% endif %}
+        <a href="{{ url_for('contacts.detail', contact_id=c.id) }}" class="btn btn-primary flex-fill">View</a>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Pagination -->
+  {% if pagination.pages > 1 %}
+  <nav class="mt-4" aria-label="Suppliers pagination">
+    <ul class="pagination justify-content-center">
+      <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+        <a class="page-link" href="{{ url_for('contacts.index', page=pagination.prev_num, **filters) }}">Previous</a>
+      </li>
+      <li class="page-item disabled">
+        <span class="page-link">Page {{ pagination.page }} of {{ pagination.pages }}</span>
+      </li>
+      <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+        <a class="page-link" href="{{ url_for('contacts.index', page=pagination.next_num, **filters) }}">Next</a>
+      </li>
+    </ul>
+  </nav>
+  {% endif %}
+{% else %}
+  <div class="card shadow-sm p-5 text-center text-muted">
+    <i class="bi bi-inbox fs-1 mb-2"></i>
+    <p class="mb-2">No matching suppliers found.</p>
+    <a href="{{ url_for('scanner.index') }}" class="btn btn-primary mx-auto">Scan a Visiting Card</a>
+  </div>
+{% endif %}
+
+<!-- Delete Confirmation Modal -->
+<div class="modal fade" id="deleteConfirmModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form id="deleteConfirmForm" method="post" class="modal-content">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="modal-header">
+        <h5 class="modal-title">Delete Supplier</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        Are you sure you want to delete <strong id="deleteTargetName"></strong>?
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-danger">Delete</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Manage Categories Modal -->
+<div class="modal fade" id="categoriesModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Manage Supplier Categories</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <form method="post" action="{{ url_for('contacts.create_category') }}" class="d-flex gap-2 mb-3">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="text" name="name" class="form-control" placeholder="New custom category..." required maxlength="80">
+          <button type="submit" class="btn btn-primary">Add</button>
+        </form>
+        <ul class="list-group">
+          {% for cat in categories %}
+          <li class="list-group-item d-flex justify-content-between align-items-center">
+            <span>{{ cat.name }}</span>
+            {% if cat.is_default %}
+              <span class="badge text-bg-light border">Default</span>
+            {% else %}
+              <form method="post" action="{{ url_for('contacts.delete_category', category_id=cat.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+              </form>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% include "_manual_supplier_modal.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    const modalEl = document.getElementById("deleteConfirmModal");
+    if (!modalEl) return;
+    const modal = new bootstrap.Modal(modalEl);
+    const form = document.getElementById("deleteConfirmForm");
+    const targetName = document.getElementById("deleteTargetName");
+
+    document.querySelectorAll(".delete-contact-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        form.action = `/contacts/${btn.dataset.id}/delete`;
+        targetName.textContent = btn.dataset.name;
+        modal.show();
+      });
+    });
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,242 @@
+{% from "_typing_dots.html" import typing_dots %}
+{% macro sidebar_nav_content(is_desktop=false) %}
+  <div class="sidebar-header-row">
+    <a class="sidebar-brand" href="{{ url_for('dashboard.index') }}">
+      <span class="sidebar-brand-icon"><i data-lucide="id-card"></i></span>
+      <span class="sidebar-text">SmartBiz</span>
+    </a>
+    {% if is_desktop %}
+    <button id="sidebarCollapseBtn" type="button" class="sidebar-collapse-btn" aria-label="Toggle sidebar" aria-expanded="true" title="Collapse / Expand sidebar">
+      <i data-lucide="chevron-left"></i>
+    </button>
+    {% endif %}
+  </div>
+
+  <div class="d-flex flex-column gap-1 flex-grow-1">
+    <a href="{{ url_for('dashboard.index') }}" class="sidebar-link {% if request.endpoint == 'dashboard.index' %}active{% endif %}" title="Dashboard" data-loading-message="Loading dashboard...">
+      <i data-lucide="layout-dashboard"></i> <span class="sidebar-text">Dashboard</span>
+    </a>
+    <a href="{{ url_for('scanner.index') }}" class="sidebar-link {% if request.endpoint == 'scanner.index' %}active{% endif %}" title="Scan Visiting Card">
+      <i data-lucide="scan-line"></i> <span class="sidebar-text">Scan Visiting Card</span>
+    </a>
+    <a href="{{ url_for('contacts.index') }}" class="sidebar-link {% if request.endpoint and request.endpoint.startswith('contacts.') %}active{% endif %}" title="All Suppliers" data-loading-message="Fetching suppliers...">
+      <i data-lucide="building-2"></i> <span class="sidebar-text">All Suppliers</span>
+    </a>
+    <a href="{{ url_for('materials.index') }}" class="sidebar-link {% if request.endpoint and request.endpoint.startswith('materials.') %}active{% endif %}" title="Materials &amp; Equipment" data-loading-message="Searching materials...">
+      <i data-lucide="wrench"></i> <span class="sidebar-text">Materials &amp; Equipment</span>
+    </a>
+    <a href="{{ url_for('contacts.index') }}#categories" class="sidebar-link" title="Categories" data-loading-message="Loading categories...">
+      <i data-lucide="tags"></i> <span class="sidebar-text">Categories</span>
+    </a>
+
+    <div class="sidebar-divider"></div>
+    <div class="sidebar-section-label">Export Data</div>
+    <a href="{{ url_for('contacts.export', fmt='xlsx') }}" class="sidebar-link" title="Export XLSX" data-loading-message="Preparing Excel file..." data-loading-auto-hide="2200">
+      <i data-lucide="file-spreadsheet"></i> <span class="sidebar-text">Export XLSX</span>
+    </a>
+    <a href="{{ url_for('contacts.export', fmt='csv') }}" class="sidebar-link" title="Export CSV" data-loading-message="Preparing CSV file..." data-loading-auto-hide="2200">
+      <i data-lucide="file-text"></i> <span class="sidebar-text">Export CSV</span>
+    </a>
+  </div>
+
+  <div class="sidebar-divider"></div>
+  <div>
+    <div class="admin-profile-card">
+      <div class="admin-avatar">{{ current_user.username[:1]|upper }}</div>
+      <div class="overflow-hidden admin-profile-meta">
+        <div class="text-dark fw-semibold small text-truncate">{{ current_user.username }}</div>
+        <div class="small-label" style="font-size: 11px;">Administrator</div>
+      </div>
+    </div>
+    <form method="post" action="{{ url_for('auth.logout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="sidebar-link w-100 border-0 bg-transparent text-start" title="Logout">
+        <i data-lucide="log-out"></i> <span class="sidebar-text">Logout</span>
+      </button>
+    </form>
+  </div>
+{% endmacro %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FFFFFF">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}SmartBiz – Visiting Card &amp; Supplier Manager{% endblock %}</title>
+
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}">
+  <link href="{{ url_for('static', filename='vendor/bootstrap/bootstrap.min.css') }}" rel="stylesheet">
+  <link href="{{ url_for('static', filename='vendor/bootstrap-icons/bootstrap-icons.min.css') }}" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/style.css', v='20261204c') }}" rel="stylesheet">
+  {% block head_extra %}{% endblock %}
+</head>
+<body class="{% if current_user.is_authenticated %}has-bottom-nav{% endif %}">
+  {% if current_user.is_authenticated %}
+  <!-- Collapsible Mobile Sidebar Drawer -->
+  <div class="offcanvas offcanvas-start d-lg-none" tabindex="-1" id="mobileSidebarDrawer" style="width: 244px;">
+    <div class="offcanvas-body d-flex flex-column p-3">
+      {{ sidebar_nav_content() }}
+    </div>
+  </div>
+  {% else %}
+  <!-- Unauthenticated Top Bar -->
+  <nav class="navbar top-navbar">
+    <div class="container">
+      <a class="navbar-brand fw-semibold text-dark d-flex align-items-center gap-2" href="{{ url_for('auth.login') }}">
+        <i data-lucide="id-card"></i> SmartBiz
+      </a>
+    </div>
+  </nav>
+  {% endif %}
+
+  <div class="{% if current_user.is_authenticated %}app-shell{% endif %}">
+    {% if current_user.is_authenticated %}
+    <!-- Slim Collapsible White Left Sidebar (>= 992px) -->
+    <aside class="desktop-sidebar d-none d-lg-flex" aria-label="Primary sidebar">
+      {{ sidebar_nav_content(is_desktop=true) }}
+    </aside>
+    {% endif %}
+
+    <div class="app-main">
+      {% if current_user.is_authenticated %}
+      <!-- Glassmorphic Top Navigation Bar (Search, Notifications, Profile) -->
+      <header class="top-navbar px-3 px-md-4 py-2 d-flex align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2 flex-grow-1" style="min-width: 0;">
+          <button class="topbar-icon-btn d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#mobileSidebarDrawer" aria-label="Open menu">
+            <i data-lucide="menu"></i>
+          </button>
+          <form method="get" action="{{ url_for('contacts.index') }}" class="topbar-search d-none d-sm-flex align-items-center gap-2" data-loading-message="Searching suppliers...">
+            <i data-lucide="search" class="text-muted"></i>
+            <input type="search" name="q" class="form-control border-0 bg-transparent shadow-none p-0" style="min-height: 32px; font-size: 13px;" placeholder="Quick search suppliers, GSTIN, materials...">
+          </form>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+          <!-- Notifications Bell Dropdown -->
+          <div class="dropdown">
+            <button class="topbar-icon-btn" type="button" id="notifDropdownBtn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Notifications">
+              <i data-lucide="bell"></i>
+              {% if nav_notifications.pending_review_count > 0 or nav_notifications.today_scans_count > 0 %}
+                <span class="notif-dot" aria-hidden="true"></span>
+              {% endif %}
+            </button>
+            <div class="dropdown-menu dropdown-menu-end shadow-sm border p-2" aria-labelledby="notifDropdownBtn" style="min-width: 270px; border-radius: 12px;">
+              <div class="px-2 py-1 d-flex justify-content-between align-items-center">
+                <span class="fw-semibold small text-dark">Activity &amp; Alerts</span>
+                <span class="badge bg-primary-subtle">{{ nav_notifications.today_scans_count }} today</span>
+              </div>
+              <div class="dropdown-divider my-1"></div>
+              {% if nav_notifications.pending_review_count > 0 %}
+              <a class="dropdown-item rounded-2 py-2 small" href="{{ url_for('scanner.bulk_dashboard') }}">
+                <div class="fw-semibold text-dark">{{ nav_notifications.pending_review_count }} bulk card(s) awaiting review</div>
+                <div class="small-label">Open Bulk OCR Queue</div>
+              </a>
+              {% endif %}
+              <a class="dropdown-item rounded-2 py-2 small" href="{{ url_for('scanner.index') }}">
+                <div class="fw-medium text-dark">Scan Visiting Card</div>
+                <div class="small-label">{{ nav_notifications.today_scans_count }} card(s) scanned today</div>
+              </a>
+            </div>
+          </div>
+
+          <!-- Profile Dropdown -->
+          <div class="dropdown">
+            <button class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2 px-2" type="button" id="profileDropdownBtn" data-bs-toggle="dropdown" aria-expanded="false" style="min-height: 38px;">
+              <span class="admin-avatar" style="width: 24px; height: 24px; font-size: 11px;">{{ current_user.username[:1]|upper }}</span>
+              <span class="d-none d-md-inline small fw-medium text-dark">{{ current_user.username }}</span>
+              <i data-lucide="chevron-down" style="width: 14px; height: 14px;"></i>
+            </button>
+            <div class="dropdown-menu dropdown-menu-end shadow-sm border p-2" aria-labelledby="profileDropdownBtn" style="min-width: 200px; border-radius: 12px;">
+              <div class="px-2 py-1">
+                <div class="fw-semibold small text-dark">{{ current_user.username }}</div>
+                <div class="small-label">Administrator</div>
+              </div>
+              <div class="dropdown-divider my-1"></div>
+              <a class="dropdown-item rounded-2 py-2 small" href="{{ url_for('dashboard.index') }}">Dashboard</a>
+              <a class="dropdown-item rounded-2 py-2 small" href="{{ url_for('contacts.index') }}">All Suppliers</a>
+              <div class="dropdown-divider my-1"></div>
+              <form method="post" action="{{ url_for('auth.logout') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="dropdown-item rounded-2 py-2 small text-danger">Logout</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </header>
+      {% endif %}
+      <!-- PWA Install Banner -->
+      <div id="pwaInstallBanner" class="alert alert-light border-bottom rounded-0 mb-0 py-2 d-none" role="region" aria-label="Install app">
+        <div class="container d-flex justify-content-between align-items-center gap-2 flex-wrap">
+          <span class="small fw-medium text-dark"><i data-lucide="smartphone" class="me-1"></i> Install SmartBiz on your home screen for instant card scanning.</span>
+          <div class="d-flex gap-2">
+            <button id="pwaInstallBtn" type="button" class="btn btn-primary btn-sm">Add to Home Screen</button>
+            <button id="pwaDismissBtn" type="button" class="btn btn-outline-secondary btn-sm">Dismiss</button>
+          </div>
+        </div>
+      </div>
+
+      <main class="container-fluid container-xl py-4 px-3 px-md-4">
+        <div id="inlineGlobalStatus" class="inline-loading-bar mb-2 d-none" role="status" aria-live="polite">
+          {{ typing_dots('Loading...', id='inlineGlobalDots') }}
+        </div>
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            {% for category, message in messages %}
+              <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+              </div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <!-- Mobile & Tablet Bottom Navigation (< 992px) -->
+  {% if current_user.is_authenticated %}
+  <nav class="mobile-bottom-nav d-lg-none" aria-label="Mobile navigation">
+    <a href="{{ url_for('dashboard.index') }}" class="{% if request.endpoint == 'dashboard.index' %}active{% endif %}">
+      <i data-lucide="layout-dashboard"></i>
+      <span>Home</span>
+    </a>
+    <a href="{{ url_for('scanner.index') }}" class="{% if request.endpoint == 'scanner.index' %}active{% endif %}">
+      <i data-lucide="scan-line"></i>
+      <span>Scan</span>
+    </a>
+    <a href="{{ url_for('contacts.index') }}" class="{% if request.endpoint and request.endpoint.startswith('contacts.') %}active{% endif %}">
+      <i data-lucide="building-2"></i>
+      <span>Suppliers</span>
+    </a>
+    <a href="{{ url_for('materials.index') }}" class="{% if request.endpoint and request.endpoint.startswith('materials.') %}active{% endif %}">
+      <i data-lucide="wrench"></i>
+      <span>Materials</span>
+    </a>
+    <form method="post" action="{{ url_for('auth.logout') }}" class="flex-fill d-flex">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" aria-label="Sign out">
+        <i data-lucide="log-out"></i>
+        <span>Logout</span>
+      </button>
+    </form>
+  </nav>
+  {% endif %}
+
+  <!-- Global Loading Overlay (Unified TypingDots) -->
+  <div id="globalLoadingOverlay" class="loading-overlay" role="status" aria-live="polite" aria-hidden="true">
+    <typing-dots id="globalTypingDots" message="Processing..."></typing-dots>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 2100;"></div>
+
+  <script src="{{ url_for('static', filename='vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='vendor/lucide/lucide.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js', v='20261204b') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}SmartBiz – AI-Powered Digital Visiting Card Manager{% endblock %}
+
+{% block content %}
+<div class="row align-items-center py-4 py-md-5 g-4">
+  <div class="col-lg-7">
+    <span class="badge text-bg-primary-subtle text-primary mb-3 px-3 py-2 rounded-pill">
+      Built for Indian Small Businesses &amp; Sales Teams
+    </span>
+    <h1 class="display-5 fw-bold mb-3">Turn Paper Visiting Cards into Searchable Leads in Seconds.</h1>
+    <p class="lead text-muted mb-4">
+      Snap a photo of any visiting card on your phone or desktop. SmartBiz extracts Indian mobile numbers,
+      GSTINs, addresses, and categories with AI OCR—then lets you review, deduplicate, and export to Excel.
+    </p>
+    <div class="d-flex flex-wrap gap-3">
+      <a href="{{ url_for('auth.register') }}" class="btn btn-primary btn-lg px-4">
+        <i class="bi bi-rocket-takeoff me-2"></i>Create Free Account
+      </a>
+      <a href="{{ url_for('auth.login') }}" class="btn btn-outline-secondary btn-lg px-4">
+        Sign In
+      </a>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card shadow-sm p-4 bg-white">
+      <h5 class="fw-bold mb-3"><i class="bi bi-stars text-primary me-2"></i>3-Step Smart Workflow</h5>
+      <div class="d-flex gap-3 mb-3">
+        <span class="badge text-bg-primary rounded-circle d-flex align-items-center justify-content-center" style="width:32px;height:32px;">1</span>
+        <div>
+          <div class="fw-semibold">Scan Front &amp; Back</div>
+          <div class="small text-muted">Direct mobile camera capture or desktop webcam &amp; drag-drop.</div>
+        </div>
+      </div>
+      <div class="d-flex gap-3 mb-3">
+        <span class="badge text-bg-primary rounded-circle d-flex align-items-center justify-content-center" style="width:32px;height:32px;">2</span>
+        <div>
+          <div class="fw-semibold">Review &amp; Deduplicate</div>
+          <div class="small text-muted">Side-by-side verification with confidence scores and duplicate alerts.</div>
+        </div>
+      </div>
+      <div class="d-flex gap-3">
+        <span class="badge text-bg-primary rounded-circle d-flex align-items-center justify-content-center" style="width:32px;height:32px;">3</span>
+        <div>
+          <div class="fw-semibold">Connect &amp; Export</div>
+          <div class="small text-muted">One-tap WhatsApp, Call, Email, and instant XLSX / CSV exports.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

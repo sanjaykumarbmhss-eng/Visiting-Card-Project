@@ -1,0 +1,48 @@
+services:
+  - type: web
+    name: smartbiz-web
+    runtime: python
+    plan: starter
+    region: singapore
+    buildCommand: |
+      pip install --upgrade pip
+      pip install -r requirements.txt
+      flask db upgrade
+      flask seed-defaults
+    startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 180 --bind 0.0.0.0:$PORT
+    healthCheckPath: /health
+    envVars:
+      - key: FLASK_APP
+        value: app.py
+      - key: FLASK_ENV
+        value: production
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_PASSWORD_HASH
+        sync: false
+      - key: LOGIN_LOCKOUT_ATTEMPTS
+        value: "5"
+      - key: LOGIN_LOCKOUT_SECONDS
+        value: "300"
+      - key: DATABASE_URL
+        sync: false
+      - key: DB_SSLMODE
+        value: require
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: visiting-cards
+      - key: SUPABASE_SIGNED_URL_EXPIRY
+        value: "300"
+      - key: OCR_ENGINE
+        value: easyocr
+      - key: OCR_MODEL_DIR
+        value: /opt/render/project/src/.ocr_models
+      - key: LOG_LEVEL
+        value: INFO

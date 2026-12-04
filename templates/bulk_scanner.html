@@ -1,0 +1,231 @@
+{% extends "base.html" %}
+{% block title %}Bulk OCR Queue – SmartBiz{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+  <div>
+    <h1 class="page-heading mb-1">Bulk OCR Queue &amp; Reprocessing</h1>
+    <p class="text-muted small mb-0">Safely process 500–1,000+ visiting cards in the background with duplicate checks and manual approval.</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('scanner.index') }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-arrow-left me-1"></i>Single Card Scanner
+    </a>
+    <button id="reprocessAllBtn" type="button" class="btn btn-outline-primary btn-sm">
+      <i class="bi bi-arrow-repeat me-1"></i>Reprocess Stored Cards
+    </button>
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-5">
+    <div class="card p-4 h-100">
+      <h2 class="section-heading mb-2">Upload Batch (JPG, PNG, WEBP)</h2>
+      <p class="small text-muted mb-3">Images are queued and processed in the background so your browser never times out.</p>
+      <input id="bulkFilesInput" type="file" class="form-control mb-3" accept="image/jpeg,image/png,image/webp" multiple>
+      <button id="enqueueBulkBtn" type="button" class="btn btn-primary w-100">
+        <i class="bi bi-cloud-upload me-1"></i>Enqueue Cards for Background OCR
+      </button>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="section-heading mb-0">Recent Bulk Jobs</h2>
+        <span class="small text-muted">Click a job to review extracted cards</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table saas-table mb-0">
+          <thead>
+            <tr>
+              <th>Type</th>
+              <th>Status</th>
+              <th>Progress</th>
+              <th>Failed</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="bulkJobsTableBody">
+            {% for job in jobs %}
+            <tr>
+              <td class="text-capitalize">{{ job.job_type }}</td>
+              <td><span class="badge text-bg-secondary">{{ job.status }}</span></td>
+              <td>{{ job.completed_items }} / {{ job.total_items }}</td>
+              <td>{{ job.failed_items }}</td>
+              <td>
+                <button type="button" class="btn btn-sm btn-outline-primary view-job-btn" data-job-id="{{ job.id }}">Inspect</button>
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="5" class="text-center text-muted py-3">No bulk jobs yet. Upload a batch or reprocess stored cards.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="jobInspectorCard" class="card p-4 d-none">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+      <h2 class="section-heading mb-1">Job Progress &amp; Review Queue</h2>
+      <div id="jobProgressSummary" class="small text-muted"></div>
+    </div>
+    <button id="retryFailedBtn" type="button" class="btn btn-sm btn-warning d-none">
+      <i class="bi bi-arrow-clockwise me-1"></i>Retry Failed Jobs
+    </button>
+  </div>
+  <div class="progress mb-3" style="height: 8px;">
+    <div id="jobProgressBar" class="progress-bar" role="progressbar" style="width: 0%;"></div>
+  </div>
+  <div class="table-responsive">
+    <table class="table saas-table mb-0">
+      <thead>
+        <tr>
+          <th>Card</th>
+          <th>Status</th>
+          <th>Company Name</th>
+          <th>Phone</th>
+          <th>Email</th>
+          <th>GSTIN</th>
+          <th>Duplicates</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="jobItemsBody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const esc = window.SmartBiz.escapeHtml;
+  const csrf = window.SmartBiz.getCsrfToken();
+  let activeJobId = null;
+  let pollTimer = null;
+
+  async function loadJob(jobId) {
+    activeJobId = jobId;
+    const resp = await fetch(`/scanner/bulk/status/${jobId}`);
+    if (!resp.ok) return;
+    const data = await resp.json();
+
+    document.getElementById("jobInspectorCard").classList.remove("d-none");
+    const pct = data.total_items ? Math.round(((data.completed_items + data.failed_items) / data.total_items) * 100) : 100;
+    document.getElementById("jobProgressBar").style.width = `${pct}%`;
+    document.getElementById("jobProgressSummary").textContent =
+      `Status: ${data.status} · Completed: ${data.completed_items}/${data.total_items} · Failed: ${data.failed_items}`;
+
+    const retryBtn = document.getElementById("retryFailedBtn");
+    if (data.failed_items > 0) retryBtn.classList.remove("d-none");
+    else retryBtn.classList.add("d-none");
+
+    const tbody = document.getElementById("jobItemsBody");
+    tbody.innerHTML = (data.items || []).map((it) => {
+      const s = it.structured || {};
+      const dupCount = (it.duplicates || []).length;
+      const actionHtml = it.status === "needs_review"
+        ? `<button type="button" class="btn btn-sm btn-success approve-item-btn" data-id="${esc(it.id)}">Approve &amp; Save</button>`
+        : it.status === "approved"
+        ? `<span class="badge text-bg-success">Saved</span>`
+        : it.status === "failed"
+        ? `<span class="text-danger small">${esc(it.error_message || "Failed")}</span>`
+        : `<span class="text-muted small">${esc(it.status)}</span>`;
+
+      return `
+        <tr>
+          <td>${esc(it.filename)}</td>
+          <td><span class="badge text-bg-secondary">${esc(it.status)}</span></td>
+          <td>${esc(s.company_name || "—")}</td>
+          <td>${esc(s.contact_number || "—")}</td>
+          <td>${esc(s.email || "—")}</td>
+          <td>${esc(s.gst_number || "—")}</td>
+          <td>${dupCount ? `<span class="badge text-bg-warning">${dupCount} match</span>` : "None"}</td>
+          <td>${actionHtml}</td>
+        </tr>`;
+    }).join("");
+
+    tbody.querySelectorAll(".approve-item-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const r = await fetch(`/scanner/bulk/approve/${btn.dataset.id}`, {
+          method: "POST",
+          headers: { "X-CSRFToken": csrf, "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        });
+        const res = await r.json();
+        if (!r.ok) {
+          window.SmartBiz.showToast(res.error || "Failed to save item.", "danger");
+        } else {
+          window.SmartBiz.showToast("Supplier approved and saved.", "success");
+          loadJob(activeJobId);
+        }
+      });
+    });
+
+    if (data.status === "pending" || data.status === "running") {
+      clearTimeout(pollTimer);
+      pollTimer = setTimeout(() => loadJob(jobId), 1500);
+    }
+  }
+
+  document.querySelectorAll(".view-job-btn").forEach((btn) => {
+    btn.addEventListener("click", () => loadJob(btn.dataset.jobId));
+  });
+
+  document.getElementById("enqueueBulkBtn")?.addEventListener("click", async () => {
+    const input = document.getElementById("bulkFilesInput");
+    if (!input.files || !input.files.length) {
+      window.SmartBiz.showToast("Select one or more card images first.", "warning");
+      return;
+    }
+    const fd = new FormData();
+    Array.from(input.files).forEach((f) => fd.append("card_images", f));
+    const resp = await fetch("/scanner/bulk/enqueue", {
+      method: "POST",
+      headers: { "X-CSRFToken": csrf },
+      body: fd,
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      window.SmartBiz.showToast(data.error || "Enqueue failed.", "danger");
+      return;
+    }
+    window.SmartBiz.showToast(`Enqueued ${data.enqueued} card(s) for background OCR.`, "success");
+    loadJob(data.job_id);
+  });
+
+  document.getElementById("reprocessAllBtn")?.addEventListener("click", async () => {
+    const resp = await fetch("/scanner/bulk/reprocess", {
+      method: "POST",
+      headers: { "X-CSRFToken": csrf },
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      window.SmartBiz.showToast(data.error || "Failed to start reprocessing.", "danger");
+      return;
+    }
+    window.SmartBiz.showToast(`Enqueued ${data.enqueued} stored card(s) for reprocessing.`, "info");
+    loadJob(data.job_id);
+  });
+
+  document.getElementById("retryFailedBtn")?.addEventListener("click", async () => {
+    if (!activeJobId) return;
+    const resp = await fetch(`/scanner/bulk/retry/${activeJobId}`, {
+      method: "POST",
+      headers: { "X-CSRFToken": csrf },
+    });
+    const data = await resp.json();
+    if (resp.ok) {
+      window.SmartBiz.showToast(`Retrying ${data.retried} failed item(s).`, "info");
+      loadJob(activeJobId);
+    }
+  });
+});
+</script>
+{% endblock %}

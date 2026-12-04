@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Error {{ status_code }} – SmartBiz{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center py-5">
+  <div class="col-md-6 text-center">
+    <h1 class="display-4 fw-bold text-primary">{{ status_code }}</h1>
+    <p class="lead text-muted mb-4">{{ message }}</p>
+    <a href="{{ url_for('dashboard.index') if current_user.is_authenticated else url_for('auth.login') }}" class="btn btn-primary">
+      Return Home
+    </a>
+  </div>
+</div>
+{% endblock %}

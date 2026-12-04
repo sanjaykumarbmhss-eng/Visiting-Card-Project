@@ -1,0 +1,145 @@
+card_id,side,text,label,ocr_confidence,source,verified,split
+bc_validation_000,front,JIN SHO,company_name,0.7143,ultralytics_ndjson,False,validation
+bc_validation_000,front,61344,other,0.6457,ultralytics_ndjson,False,validation
+bc_validation_001,front,Awesome Ltd.,company_name,0.8278,ultralytics_ndjson,False,validation
+bc_validation_001,front,Your True Friend In The Digital Age,company_name,0.8739,ultralytics_ndjson,False,validation
+bc_validation_001,front,Randall Ketterer,contact_person,0.8978,ultralytics_ndjson,False,validation
+bc_validation_001,front,100WNOPALPL,other,0.8096,ultralytics_ndjson,False,validation
+bc_validation_001,front,147,other,0.7466,ultralytics_ndjson,False,validation
+bc_validation_001,front,"Chandler,AZ 85225",other,0.8114,ultralytics_ndjson,False,validation
+bc_validation_001,front,（602）586-6351,other,0.7971,ultralytics_ndjson,False,validation
+bc_validation_001,front,http://www.myspace.com/randallketterer,website,0.8948,ultralytics_ndjson,False,validation
+bc_validation_001,front,Randall Ketterer@cox.net,email,0.8994,ultralytics_ndjson,False,validation
+bc_validation_002,front,WINGTravel,company_name,0.8599,ultralytics_ndjson,False,validation
+bc_validation_002,front,JoeyK.Smith,other,0.9046,ultralytics_ndjson,False,validation
+bc_validation_002,front,Managingdirector,other,0.8667,ultralytics_ndjson,False,validation
+bc_validation_002,front,T:770-391-9071F:770-391-90,other,0.908,ultralytics_ndjson,False,validation
+bc_validation_002,front,"299NewportLane-Dunwoody,GA30338",other,0.8512,ultralytics_ndjson,False,validation
+bc_validation_002,front,info@whitesandtravel.com,email,0.937,ultralytics_ndjson,False,validation
+bc_validation_003,front,LA BODEGUITA,contact_person,0.8561,ultralytics_ndjson,False,validation
+bc_validation_003,front,DELMEDIO,company_name,0.8509,ultralytics_ndjson,False,validation
+bc_validation_004,front,AlexisBeckman,company_name,0.9227,ultralytics_ndjson,False,validation
+bc_validation_004,front,yogurt-in-chief,company_name,0.8891,ultralytics_ndjson,False,validation
+bc_validation_004,front,t650.324.0440,company_name,0.8356,ultralytics_ndjson,False,validation
+bc_validation_004,front,f650.324.0448,company_name,0.8665,ultralytics_ndjson,False,validation
+bc_validation_004,front,info@culturefrozenyogurt.com,email,0.898,ultralytics_ndjson,False,validation
+bc_validation_004,front,www.culturefrozenyogurt.com,website,0.8717,ultralytics_ndjson,False,validation
+bc_validation_004,front,"340S,CaliforniaAvenue",other,0.8375,ultralytics_ndjson,False,validation
+bc_validation_004,front,California94506,other,0.7638,ultralytics_ndjson,False,validation
+bc_validation_004,front,Palo Alto,contact_person,0.7492,ultralytics_ndjson,False,validation
+bc_validation_005,front,SJ,other,0.6481,ultralytics_ndjson,False,validation
+bc_validation_005,front,STOREHOURS,other,0.8787,ultralytics_ndjson,False,validation
+bc_validation_005,front,Page Mill Rd.,address,0.791,ultralytics_ndjson,False,validation
+bc_validation_005,front,Stanf,other,0.829,ultralytics_ndjson,False,validation
+bc_validation_005,front,Sun,other,0.6965,ultralytics_ndjson,False,validation
+bc_validation_005,front,noon-9p.m.,other,0.8676,ultralytics_ndjson,False,validation
+bc_validation_005,front,ElCaminoReal,other,0.8513,ultralytics_ndjson,False,validation
+bc_validation_005,front,M-Th11a.m.-9p.m,other,0.8617,ultralytics_ndjson,False,validation
+bc_validation_005,front,Fri,other,0.7446,ultralytics_ndjson,False,validation
+bc_validation_005,front,11a.m.-10p.m.,other,0.8589,ultralytics_ndjson,False,validation
+bc_validation_005,front,2123,other,0.7055,ultralytics_ndjson,False,validation
+bc_validation_005,front,Sat,other,0.7455,ultralytics_ndjson,False,validation
+bc_validation_005,front,noon-10p.m.,other,0.8047,ultralytics_ndjson,False,validation
+bc_validation_005,front,California Ave.,contact_person,0.8894,ultralytics_ndjson,False,validation
+bc_validation_005,front,College Ave.,other,0.8343,ultralytics_ndjson,False,validation
+bc_validation_005,front,OxfordAve.,other,0.8606,ultralytics_ndjson,False,validation
+bc_validation_006,front,PickoftheWeek,company_name,0.9021,ultralytics_ndjson,False,validation
+bc_validation_006,front,PHILIPSEIWAY,company_name,0.7853,ultralytics_ndjson,False,validation
+bc_validation_007,front,Christopn,other,0.8886,ultralytics_ndjson,False,validation
+bc_validation_007,front,yood,other,0.6744,ultralytics_ndjson,False,validation
+bc_validation_007,front,storemianager,other,0.8749,ultralytics_ndjson,False,validation
+bc_validation_007,front,MCM,other,0.7411,ultralytics_ndjson,False,validation
+bc_validation_007,front,CoffeeMaster,other,0.8851,ultralytics_ndjson,False,validation
+bc_validation_007,front,StarbucksCoffeeCompany,other,0.9,ultralytics_ndjson,False,validation
+bc_validation_007,front,361 S.California Ave.,other,0.8687,ultralytics_ndjson,False,validation
+bc_validation_007,front,"PaloAlto,CA94306",other,0.831,ultralytics_ndjson,False,validation
+bc_validation_007,front,650/324-2021,other,0.8579,ultralytics_ndjson,False,validation
+bc_validation_007,front,S09870@starbucks.com,email,0.9127,ultralytics_ndjson,False,validation
+bc_validation_007,front,"Printedon100%recycledpaper,100%post-consumermateria",address,0.8986,ultralytics_ndjson,False,validation
+bc_validation_007,front,Cool Colors,contact_person,0.8646,ultralytics_ndjson,False,validation
+bc_validation_008,front,THECOUNTER,email,0.8504,ultralytics_ndjson,False,validation
+bc_validation_008,front,.Castro-Pareja and,company_name,0.9084,ultralytics_ndjson,False,validation
+bc_validation_008,front,Margarito Mendoza,contact_person,0.8772,ultralytics_ndjson,False,validation
+bc_validation_008,front,CUSTOM BUILT BURGERS,other,0.8754,ultralytics_ndjson,False,validation
+bc_validation_008,front,KitchenManager,other,0.8715,ultralytics_ndjson,False,validation
+bc_validation_008,front,Counter Intelligence-A Licensed Franchise,other,0.8974,ultralytics_ndjson,False,validation
+bc_validation_008,front,TheCounterPaloAltoPaloAltoCA94306,other,0.9165,ultralytics_ndjson,False,validation
+bc_validation_008,front,65032139006503213902Fax,other,0.8753,ultralytics_ndjson,False,validation
+bc_validation_008,front,paloalto@thecounterburger.com thecounterburger.com,email,0.9134,ultralytics_ndjson,False,validation
+bc_validation_008,front,fect,other,0.7867,ultralytics_ndjson,False,validation
+bc_validation_009,front,COLORPRO,company_name,0.8748,ultralytics_ndjson,False,validation
+bc_validation_010,front,Fax070314882555,company_name,0.7003,ultralytics_ndjson,False,validation
+bc_validation_010,front,MICHAELPOOLE,company_name,0.8139,ultralytics_ndjson,False,validation
+bc_validation_010,front,D01000488-2348,company_name,0.5731,ultralytics_ndjson,False,validation
+bc_validation_010,front,"HANTILLY,VRGINA20151",company_name,0.8124,ultralytics_ndjson,False,validation
+bc_validation_010,front,14432ALBEMARLEPOINTPUACE,company_name,0.8635,ultralytics_ndjson,False,validation
+bc_validation_010,front,AVTEC SYSTEMSING,contact_person,0.851,ultralytics_ndjson,False,validation
+bc_validation_010,front,ATECSYSTEMS,other,0.8085,ultralytics_ndjson,False,validation
+bc_validation_011,front,Medliteryraean,company_name,0.7523,ultralytics_ndjson,False,validation
+bc_validation_011,front,WRAPS,other,0.7837,ultralytics_ndjson,False,validation
+bc_validation_011,front,·Falaiel,other,0.7054,ultralytics_ndjson,False,validation
+bc_validation_011,front,433Californ,other,0.8319,ultralytics_ndjson,False,validation
+bc_validation_011,front,Shawerma,other,0.83,ultralytics_ndjson,False,validation
+bc_validation_011,front,PaloAlto CA,contact_person,0.8627,ultralytics_ndjson,False,validation
+bc_validation_011,front,Tel:(650)32,other,0.8433,ultralytics_ndjson,False,validation
+bc_validation_011,front,ummus,other,0.7971,ultralytics_ndjson,False,validation
+bc_validation_011,front,Fax:(650)32,other,0.8775,ultralytics_ndjson,False,validation
+bc_validation_011,front,Baba Ghannoush,other,0.877,ultralytics_ndjson,False,validation
+bc_validation_011,front,www.MediterraneanWra,other,0.8954,ultralytics_ndjson,False,validation
+bc_validation_011,front,"OfficeParties,Phone&FaxOrders arewelcome",other,0.9033,ultralytics_ndjson,False,validation
+bc_validation_011,front,kanzeman@sbcgl,other,0.8803,ultralytics_ndjson,False,validation
+bc_validation_012,front,Package OfferHere,company_name,0.877,ultralytics_ndjson,False,validation
+bc_validation_012,front,FreeGiftorSpecial,company_name,0.8743,ultralytics_ndjson,False,validation
+bc_validation_013,front,MarkSm,other,0.8448,ultralytics_ndjson,False,validation
+bc_validation_013,front,FastRepair,company_name,0.8533,ultralytics_ndjson,False,validation
+bc_validation_013,front,2127ElCamino,other,0.8264,ultralytics_ndjson,False,validation
+bc_validation_013,front,"PaloAlto,CA94",other,0.8005,ultralytics_ndjson,False,validation
+bc_validation_013,front,FastRepair,company_name,0.8389,ultralytics_ndjson,False,validation
+bc_validation_013,front,CELLULAR REPAIR CENTER,contact_person,0.8792,ultralytics_ndjson,False,validation
+bc_validation_013,front,Office:650-322-,other,0.8817,ultralytics_ndjson,False,validation
+bc_validation_013,front,Cell：650-492-,other,0.8083,ultralytics_ndjson,False,validation
+bc_validation_013,front,Email:Mark@fastrepair,company_name,0.9037,ultralytics_ndjson,False,validation
+bc_validation_014,front,CAFE,other,0.7563,ultralytics_ndjson,False,validation
+bc_validation_014,front,anpl!,other,0.5903,ultralytics_ndjson,False,validation
+bc_validation_014,front,hcstonpie,company_name,0.6693,ultralytics_ndjson,False,validation
+bc_validation_014,front,inst,other,0.5876,ultralytics_ndjson,False,validation
+bc_validation_015,front,ATLAB,other,0.8042,ultralytics_ndjson,False,validation
+bc_validation_015,front,610768-008-0082,address,0.6286,ultralytics_ndjson,False,validation
+bc_validation_015,front,dreamcr1031@gmail.com,email,0.7345,ultralytics_ndjson,False,validation
+bc_validation_015,front,(H)0958-977-978,company_name,0.7374,ultralytics_ndjson,False,validation
+bc_validation_015,front,(ON03)57121218S4306,company_name,0.6388,ultralytics_ndjson,False,validation
+bc_validation_015,front,：新行市大学路1001统工点场615室,company_name,0.667,ultralytics_ndjson,False,validation
+bc_validation_015,front,屯械典控制工程学系,company_name,0.6561,ultralytics_ndjson,False,validation
+bc_validation_015,front,国立交通大学,company_name,0.7452,ultralytics_ndjson,False,validation
+bc_validation_015,front,研究生,other,0.5706,ultralytics_ndjson,False,validation
+bc_validation_016,front,HITACHI,other,0.8472,ultralytics_ndjson,False,validation
+bc_validation_016,front,Inspirethe Next,contact_person,0.8451,ultralytics_ndjson,False,validation
+bc_validation_016,front,村上智,company_name,0.7431,ultralytics_ndjson,False,validation
+bc_validation_017,front,AVTECSYSTEMS,company_name,0.8306,ultralytics_ndjson,False,validation
+bc_validation_017,front,"AVTECSYSTEMS,INC",company_name,0.8903,ultralytics_ndjson,False,validation
+bc_validation_017,front,14432ALBEMARLEPOINTPLACE,company_name,0.8665,ultralytics_ndjson,False,validation
+bc_validation_017,front,CHANTILLY.VIRGINIA20151,company_name,0.8492,ultralytics_ndjson,False,validation
+bc_validation_017,front,(703)488-2500,company_name,0.9038,ultralytics_ndjson,False,validation
+bc_validation_017,front,Direct(703)488-2348,company_name,0.883,ultralytics_ndjson,False,validation
+bc_validation_017,front,Fax(703)488-2555,company_name,0.8242,ultralytics_ndjson,False,validation
+bc_validation_017,front,MICHAELPOOLE,company_name,0.8187,ultralytics_ndjson,False,validation
+bc_validation_017,front,mpoole@avtec.com,email,0.933,ultralytics_ndjson,False,validation
+bc_validation_017,front,SoftwareEngineer,company_name,0.9326,ultralytics_ndjson,False,validation
+bc_validation_017,front,http://www.avtec.com,website,0.8782,ultralytics_ndjson,False,validation
+bc_validation_018,front,368S.CaliforniaAvenue,company_name,0.922,ultralytics_ndjson,False,validation
+bc_validation_018,front,"PaloAlto,CA94306",company_name,0.7797,ultralytics_ndjson,False,validation
+bc_validation_018,front,Telephone:650.328.9400,company_name,0.8925,ultralytics_ndjson,False,validation
+bc_validation_018,front,www.massagetherapypaloalto,other,0.9359,ultralytics_ndjson,False,validation
+bc_validation_019,front,Politecnico di Torino,company_name,0.8788,ultralytics_ndjson,False,validation
+bc_validation_019,front,Dept.of Computerand Control Engine,contact_person,0.9012,ultralytics_ndjson,False,validation
+bc_validation_019,front,InternetMediaG,other,0.8641,ultralytics_ndjson,False,validation
+bc_validation_019,front,"Enrico Masala, Ph.D",other,0.8568,ultralytics_ndjson,False,validation
+bc_validation_019,front,Post-docResearcher,address,0.9316,ultralytics_ndjson,False,validation
+bc_validation_019,front,Politecnico di Torino,company_name,0.8637,ultralytics_ndjson,False,validation
+bc_validation_019,front,Phone:+3901156,phone,0.9133,ultralytics_ndjson,False,validation
+bc_validation_019,front,Dipartimento di Automatica e Informatica,other,0.8773,ultralytics_ndjson,False,validation
+bc_validation_019,front,Fax.+3901156,phone,0.721,ultralytics_ndjson,False,validation
+bc_validation_019,front,"CorsoDucadegliAbruzzi,24",other,0.9232,ultralytics_ndjson,False,validation
+bc_validation_019,front,E-mail:masala@,other,0.8992,ultralytics_ndjson,False,validation
+bc_validation_019,front,10129Torino-ITALY,other,0.8734,ultralytics_ndjson,False,validation
+bc_validation_019,front,http://media.polito.it,website,0.91,ultralytics_ndjson,False,validation
