@@ -2,18 +2,44 @@
 {% block title %}Supplier Dashboard – SmartBiz{% endblock %}
 
 {% block content %}
-<!-- Dashboard Header -->
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+<!-- Dashboard Header & Analytics Controls -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
   <div>
     <h1 class="page-heading mb-1">Supplier Dashboard</h1>
-    <p class="page-desc mb-0">Manage suppliers, contacts and industrial materials.</p>
+    <p class="page-desc mb-0">Manage visiting cards, suppliers, and industrial materials.</p>
   </div>
-  <div class="d-flex flex-wrap gap-2">
+  <div class="d-flex flex-wrap align-items-center gap-2">
     <a href="{{ url_for('scanner.index') }}" class="btn btn-primary d-inline-flex align-items-center gap-2 px-3">
       <i data-lucide="scan-line"></i> Scan Visiting Card
     </a>
     <button type="button" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2 px-3" data-bs-toggle="modal" data-bs-target="#addManualSupplierModal">
       <i data-lucide="plus"></i> Add Supplier
+    </button>
+  </div>
+</div>
+
+<!-- Date Range Filter & Live Refresh Bar -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <div class="btn-group btn-group-sm" role="group" aria-label="Date range filter" id="analyticsRangeGroup">
+      <button type="button" class="btn btn-outline-secondary active" data-range="all">All Time</button>
+      <button type="button" class="btn btn-outline-secondary" data-range="day">Today</button>
+      <button type="button" class="btn btn-outline-secondary" data-range="week">7D</button>
+      <button type="button" class="btn btn-outline-secondary" data-range="month">30D</button>
+      <button type="button" class="btn btn-outline-secondary" data-range="year">1Y</button>
+      <button type="button" class="btn btn-outline-secondary" data-range="custom">Custom</button>
+    </div>
+    <div id="customDateWrap" class="d-none align-items-center gap-1">
+      <input type="date" id="filterDateFrom" class="form-control form-control-sm" style="min-height: 34px;" aria-label="From date">
+      <span class="small text-muted">to</span>
+      <input type="date" id="filterDateTo" class="form-control form-control-sm" style="min-height: 34px;" aria-label="To date">
+      <button type="button" id="applyCustomRangeBtn" class="btn btn-sm btn-primary">Apply</button>
+    </div>
+  </div>
+  <div class="d-flex align-items-center gap-2">
+    <span id="lastUpdatedLabel" class="small-label">Live DB data</span>
+    <button type="button" id="dashboardRefreshBtn" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1" aria-label="Refresh analytics">
+      <i data-lucide="refresh-cw"></i> <span>Refresh</span>
     </button>
   </div>
 </div>
@@ -27,43 +53,43 @@
   </div>
 </form>
 
-<!-- 4 Statistics Cards -->
+<!-- 4 Interactive Statistics Cards -->
 <div class="row g-3 mb-4">
   <div class="col-6 col-lg-3" data-reveal style="--reveal-delay: 0ms;">
-    <div class="card kpi-card p-3 h-100">
+    <a href="{{ url_for('scanner.index') }}" class="card kpi-card kpi-link p-3 h-100 text-decoration-none">
       <div class="d-flex justify-content-between align-items-center mb-2">
         <span class="small-label">Total Cards Scanned</span>
         <span class="kpi-icon-pill sb-float-icon" style="animation-delay: 0s;"><i data-lucide="scan-line"></i></span>
       </div>
-      <div class="kpi-value" data-count-up data-target="{{ kpis.total_cards_scanned }}" data-count-delay="0">{{ kpis.total_cards_scanned }}</div>
-    </div>
+      <div id="kpiCardsScanned" class="kpi-value" data-count-up data-target="{{ kpis.total_cards_scanned }}" data-count-delay="0">{{ kpis.total_cards_scanned }}</div>
+    </a>
   </div>
   <div class="col-6 col-lg-3" data-reveal style="--reveal-delay: 60ms;">
-    <div class="card kpi-card p-3 h-100">
+    <a href="{{ url_for('contacts.index', sort='company_asc') }}" class="card kpi-card kpi-link p-3 h-100 text-decoration-none">
       <div class="d-flex justify-content-between align-items-center mb-2">
         <span class="small-label">Total Companies</span>
         <span class="kpi-icon-pill sb-float-icon" style="animation-delay: 0.6s;"><i data-lucide="building-2"></i></span>
       </div>
-      <div class="kpi-value" data-count-up data-target="{{ kpis.total_companies }}" data-count-delay="150">{{ kpis.total_companies }}</div>
-    </div>
+      <div id="kpiCompanies" class="kpi-value" data-count-up data-target="{{ kpis.total_companies }}" data-count-delay="150">{{ kpis.total_companies }}</div>
+    </a>
   </div>
   <div class="col-6 col-lg-3" data-reveal style="--reveal-delay: 120ms;">
-    <div class="card kpi-card p-3 h-100">
+    <a href="{{ url_for('contacts.index') }}" class="card kpi-card kpi-link p-3 h-100 text-decoration-none">
       <div class="d-flex justify-content-between align-items-center mb-2">
         <span class="small-label">Total Contacts</span>
         <span class="kpi-icon-pill sb-float-icon" style="animation-delay: 1.2s;"><i data-lucide="users"></i></span>
       </div>
-      <div class="kpi-value" data-count-up data-target="{{ kpis.total_contacts }}" data-count-delay="300">{{ kpis.total_contacts }}</div>
-    </div>
+      <div id="kpiContacts" class="kpi-value" data-count-up data-target="{{ kpis.total_contacts }}" data-count-delay="300">{{ kpis.total_contacts }}</div>
+    </a>
   </div>
   <div class="col-6 col-lg-3" data-reveal style="--reveal-delay: 180ms;">
-    <div class="card kpi-card p-3 h-100">
+    <a href="{{ url_for('contacts.index') }}#categories" class="card kpi-card kpi-link p-3 h-100 text-decoration-none">
       <div class="d-flex justify-content-between align-items-center mb-2">
         <span class="small-label">Supplier Categories</span>
         <span class="kpi-icon-pill sb-float-icon" style="animation-delay: 1.8s;"><i data-lucide="tags"></i></span>
       </div>
-      <div class="kpi-value" data-count-up data-target="{{ kpis.total_categories }}" data-count-delay="450">{{ kpis.total_categories }}</div>
-    </div>
+      <div id="kpiCategories" class="kpi-value" data-count-up data-target="{{ kpis.total_categories }}" data-count-delay="450">{{ kpis.total_categories }}</div>
+    </a>
   </div>
 </div>
 
@@ -169,63 +195,262 @@
   </div>
 </div>
 
+<!-- Analytics Charts Row (Scans Trend & Top Materials) -->
+<div class="row g-4 mt-1" data-reveal>
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between align-items-center py-3">
+        <h2 class="card-heading mb-0">Card Scans &amp; Suppliers Trend</h2>
+        <span class="small-label" id="trendRangeBadge">All Time</span>
+      </div>
+      <div class="card-body position-relative" style="min-height: 240px;">
+        <canvas id="scansTrendChart" style="max-height: 220px;"></canvas>
+        <p id="scansTrendEmpty" class="text-muted small text-center my-5 d-none">No scan activity in the selected range.</p>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between align-items-center py-3">
+        <h2 class="card-heading mb-0">Top Materials Supplied</h2>
+        <a href="{{ url_for('materials.index') }}" class="small fw-medium text-primary text-decoration-none">All Materials &rarr;</a>
+      </div>
+      <div class="card-body position-relative" style="min-height: 240px;">
+        <canvas id="materialsBarChart" style="max-height: 220px;"></canvas>
+        <p id="materialsBarEmpty" class="text-muted small text-center my-5 d-none">No material associations recorded yet.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
 {% include "_manual_supplier_modal.html" %}
 {% endblock %}
 
 {% block scripts %}
-{% if chart_labels %}
 <script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js') }}"></script>
 <script>
   document.addEventListener("DOMContentLoaded", () => {
-    const ctx = document.getElementById("categoryChart");
-    if (!ctx) return;
-    new Chart(ctx, {
-      type: "doughnut",
-      data: {
-        labels: {{ chart_labels | tojson }},
-        datasets: [{
-          data: {{ chart_values | tojson }},
-          backgroundColor: [
-            "#2563EB", "#171717", "#16A34A", "#64748B", "#94A3B8",
-            "#3B82F6", "#404040", "#22C55E", "#CBD5E1", "#E2E8F0"
-          ],
-          borderColor: "#FFFFFF",
-          borderWidth: 2
-        }]
-      },
-      options: {
-        responsive: true,
-        cutout: "68%",
-        animation: {
-          duration: 900,
-          easing: "easeOutQuart",
-          onComplete: () => {
-            const sk = document.getElementById("chartSkeleton");
-            if (sk) {
-              sk.style.opacity = "0";
-              setTimeout(() => sk.remove(), 260);
-            }
-          }
+    const chartTheme = () => window.SmartBiz.getChartTheme();
+    let categoryChart = null;
+    let trendChart = null;
+    let materialsChart = null;
+
+    const catCtx = document.getElementById("categoryChart");
+    if (catCtx && {{ 'true' if chart_labels else 'false' }}) {
+      const ct = chartTheme();
+      categoryChart = new Chart(catCtx, {
+        type: "doughnut",
+        data: {
+          labels: {{ chart_labels | tojson }},
+          datasets: [{
+            data: {{ chart_values | tojson }},
+            backgroundColor: [
+              "#2563EB", "#171717", "#16A34A", "#64748B", "#94A3B8",
+              "#3B82F6", "#404040", "#22C55E", "#CBD5E1", "#E2E8F0"
+            ],
+            borderColor: ct.borderColor,
+            borderWidth: 2
+          }]
         },
-        plugins: {
-          tooltip: {
-            backgroundColor: "#0F172A",
-            padding: 10,
-            cornerRadius: 8
+        options: {
+          responsive: true,
+          cutout: "68%",
+          animation: {
+            duration: 900,
+            easing: "easeOutQuart",
+            onComplete: () => {
+              const sk = document.getElementById("chartSkeleton");
+              if (sk) {
+                sk.style.opacity = "0";
+                setTimeout(() => sk.remove(), 260);
+              }
+            }
           },
-          legend: {
-            position: "bottom",
-            labels: {
-              boxWidth: 10,
-              usePointStyle: true,
-              color: "#475569",
-              font: { family: "Inter", size: 12 }
+          plugins: {
+            tooltip: { backgroundColor: ct.tooltipBg, padding: 10, cornerRadius: 8 },
+            legend: {
+              position: "bottom",
+              labels: { boxWidth: 10, usePointStyle: true, color: ct.textColor, font: { family: "Inter", size: 12 } }
             }
           }
         }
+      });
+    }
+
+    let activeController = null;
+    let currentRange = "all";
+
+    function buildQuery() {
+      const params = new URLSearchParams({ range: currentRange });
+      if (currentRange === "custom") {
+        const f = document.getElementById("filterDateFrom")?.value || "";
+        const t = document.getElementById("filterDateTo")?.value || "";
+        if (f && t) {
+          params.set("from", f);
+          params.set("to", t);
+        }
       }
+      return params.toString();
+    }
+
+    function renderTrendChart(labels, values) {
+      const canvas = document.getElementById("scansTrendChart");
+      const emptyEl = document.getElementById("scansTrendEmpty");
+      if (!canvas) return;
+      if (!labels.length) {
+        canvas.classList.add("d-none");
+        emptyEl?.classList.remove("d-none");
+        if (trendChart) { trendChart.destroy(); trendChart = null; }
+        return;
+      }
+      canvas.classList.remove("d-none");
+      emptyEl?.classList.add("d-none");
+      const ct = chartTheme();
+      if (trendChart) trendChart.destroy();
+      trendChart = new Chart(canvas, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [{
+            label: "Suppliers / Cards",
+            data: values,
+            borderColor: "#2563EB",
+            backgroundColor: "rgba(37, 99, 235, 0.12)",
+            fill: true,
+            tension: 0.35,
+            pointRadius: 3
+          }]
+        },
+        options: {
+          responsive: true,
+          animation: { duration: 750, easing: "easeOutQuart" },
+          plugins: {
+            legend: { display: false },
+            tooltip: { backgroundColor: ct.tooltipBg, padding: 10, cornerRadius: 8 }
+          },
+          scales: {
+            x: { ticks: { color: ct.textColor }, grid: { color: ct.gridColor } },
+            y: { beginAtZero: true, ticks: { precision: 0, color: ct.textColor }, grid: { color: ct.gridColor } }
+          }
+        }
+      });
+    }
+
+    function renderMaterialsChart(labels, values) {
+      const canvas = document.getElementById("materialsBarChart");
+      const emptyEl = document.getElementById("materialsBarEmpty");
+      if (!canvas) return;
+      if (!labels.length) {
+        canvas.classList.add("d-none");
+        emptyEl?.classList.remove("d-none");
+        if (materialsChart) { materialsChart.destroy(); materialsChart = null; }
+        return;
+      }
+      canvas.classList.remove("d-none");
+      emptyEl?.classList.add("d-none");
+      const ct = chartTheme();
+      if (materialsChart) materialsChart.destroy();
+      materialsChart = new Chart(canvas, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [{
+            label: "Suppliers",
+            data: values,
+            backgroundColor: "#2563EB",
+            borderRadius: 6
+          }]
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          animation: { duration: 750, easing: "easeOutQuart" },
+          plugins: {
+            legend: { display: false },
+            tooltip: { backgroundColor: ct.tooltipBg, padding: 10, cornerRadius: 8 }
+          },
+          scales: {
+            x: { beginAtZero: true, ticks: { precision: 0, color: ct.textColor }, grid: { color: ct.gridColor } },
+            y: { ticks: { color: ct.textColor }, grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    async function refreshAnalytics() {
+      if (activeController) activeController.abort();
+      activeController = new AbortController();
+      const refreshBtn = document.getElementById("dashboardRefreshBtn");
+      if (refreshBtn) {
+        refreshBtn.disabled = true;
+        refreshBtn.classList.add("is-spinning");
+      }
+      try {
+        const qs = buildQuery();
+        const [sumResp, chartResp] = await Promise.all([
+          fetch(`/api/analytics/summary?${qs}`, { signal: activeController.signal }),
+          fetch(`/api/analytics/charts?${qs}`, { signal: activeController.signal }),
+        ]);
+        if (!sumResp.ok || !chartResp.ok) throw new Error("Failed to refresh analytics.");
+        const sumData = await sumResp.json();
+        const chartData = await chartResp.json();
+
+        const k = sumData.kpis || {};
+        window.SmartBiz.animateCounter(document.getElementById("kpiCardsScanned"), k.total_cards_scanned ?? 0, { duration: 900 });
+        window.SmartBiz.animateCounter(document.getElementById("kpiCompanies"), k.total_companies ?? 0, { duration: 900 });
+        window.SmartBiz.animateCounter(document.getElementById("kpiContacts"), k.total_contacts ?? 0, { duration: 900 });
+        window.SmartBiz.animateCounter(document.getElementById("kpiCategories"), k.total_categories ?? 0, { duration: 900 });
+
+        renderTrendChart(chartData.scans_trend?.labels || [], chartData.scans_trend?.values || []);
+        renderMaterialsChart(chartData.top_materials?.labels || [], chartData.top_materials?.values || []);
+
+        const tsEl = document.getElementById("lastUpdatedLabel");
+        if (tsEl && sumData.lastUpdated) {
+          tsEl.textContent = `Updated ${new Date(sumData.lastUpdated).toLocaleTimeString()}`;
+        }
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          window.SmartBiz.showToast("Could not refresh analytics.", "danger");
+        }
+      } finally {
+        if (refreshBtn) {
+          refreshBtn.disabled = false;
+          refreshBtn.classList.remove("is-spinning");
+        }
+      }
+    }
+
+    document.querySelectorAll("#analyticsRangeGroup [data-range]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#analyticsRangeGroup [data-range]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentRange = btn.dataset.range;
+        const customWrap = document.getElementById("customDateWrap");
+        if (customWrap) {
+          customWrap.classList.toggle("d-none", currentRange !== "custom");
+          customWrap.classList.toggle("d-flex", currentRange === "custom");
+        }
+        const badge = document.getElementById("trendRangeBadge");
+        if (badge) badge.textContent = btn.textContent;
+        if (currentRange !== "custom") refreshAnalytics();
+      });
     });
+
+    document.getElementById("applyCustomRangeBtn")?.addEventListener("click", refreshAnalytics);
+    document.getElementById("dashboardRefreshBtn")?.addEventListener("click", refreshAnalytics);
+
+    window.addEventListener("smartbiz:themechange", () => {
+      const ct = chartTheme();
+      if (categoryChart) {
+        categoryChart.data.datasets[0].borderColor = ct.borderColor;
+        categoryChart.options.plugins.tooltip.backgroundColor = ct.tooltipBg;
+        categoryChart.options.plugins.legend.labels.color = ct.textColor;
+        categoryChart.update("none");
+      }
+      refreshAnalytics();
+    });
+
+    refreshAnalytics();
   });
 </script>
-{% endif %}
 {% endblock %}
