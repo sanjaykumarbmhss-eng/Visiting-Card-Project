@@ -3,10 +3,10 @@
   --sb-surface: #FFFFFF;
   --sb-secondary-bg: #F7F8FA;
   --sb-heading: #171717;
-  --sb-body: #737373;
+  --sb-body: #64748B;
   --sb-accent: #2563EB;
   --sb-accent-hover: #1D4ED8;
-  --sb-accent-light: #2563EB;
+  --sb-accent-light: #3B82F6;
   --sb-accent-soft: rgba(37, 99, 235, 0.08);
   --sb-btn-primary: #2563EB;
   --sb-btn-primary-hover: #1D4ED8;
@@ -15,9 +15,33 @@
   --sb-success-soft: #ECFDF5;
   --sb-border: #EAECF0;
   --sb-active-bg: rgba(37, 99, 235, 0.08);
+  --sb-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --sb-shadow-hover: 0 10px 24px rgba(15, 23, 42, 0.07);
   --sb-radius: 12px;
   --sb-btn-radius: 10px;
   --sb-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --sb-bg: #0B0F17;
+  --sb-surface: #111827;
+  --sb-secondary-bg: #1E293B;
+  --sb-heading: #F8FAFC;
+  --sb-body: #94A3B8;
+  --sb-accent: #3B82F6;
+  --sb-accent-hover: #60A5FA;
+  --sb-accent-light: #60A5FA;
+  --sb-accent-soft: rgba(59, 130, 246, 0.16);
+  --sb-btn-primary: #2563EB;
+  --sb-btn-primary-hover: #3B82F6;
+  --sb-btn-text: #FFFFFF;
+  --sb-success: #34D399;
+  --sb-success-soft: rgba(16, 185, 129, 0.16);
+  --sb-border: #1F2937;
+  --sb-active-bg: rgba(59, 130, 246, 0.16);
+  --sb-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  --sb-shadow-hover: 0 12px 28px rgba(0, 0, 0, 0.5);
 }
 
 html {
@@ -934,6 +958,98 @@ svg.lucide {
 .loading-overlay.show {
   opacity: 1;
   pointer-events: auto;
+}
+
+[data-theme="dark"] body {
+  background-color: var(--sb-bg);
+  color: var(--sb-heading);
+}
+
+[data-theme="dark"] .desktop-sidebar,
+[data-theme="dark"] .mobile-bottom-nav,
+[data-theme="dark"] .card,
+[data-theme="dark"] .card-header,
+[data-theme="dark"] .modal-content,
+[data-theme="dark"] .dropdown-menu,
+[data-theme="dark"] .offcanvas,
+[data-theme="dark"] .search-shell,
+[data-theme="dark"] .accordion-item,
+[data-theme="dark"] .accordion-button {
+  background-color: var(--sb-surface) !important;
+  color: var(--sb-heading) !important;
+  border-color: var(--sb-border) !important;
+}
+
+[data-theme="dark"] .top-navbar {
+  background: rgba(17, 24, 39, 0.86);
+  border-bottom-color: var(--sb-border);
+}
+
+[data-theme="dark"] .topbar-icon-btn,
+[data-theme="dark"] .sidebar-collapse-btn,
+[data-theme="dark"] .btn-outline-secondary,
+[data-theme="dark"] .btn-outline-primary {
+  background-color: var(--sb-surface);
+  color: var(--sb-heading);
+  border-color: var(--sb-border);
+}
+
+[data-theme="dark"] .topbar-icon-btn:hover,
+[data-theme="dark"] .sidebar-collapse-btn:hover,
+[data-theme="dark"] .btn-outline-secondary:hover,
+[data-theme="dark"] .btn-outline-primary:hover,
+[data-theme="dark"] .dropdown-item:hover,
+[data-theme="dark"] .saas-table tbody tr:hover {
+  background-color: var(--sb-secondary-bg) !important;
+  color: var(--sb-heading) !important;
+}
+
+[data-theme="dark"] .dropdown-item {
+  color: var(--sb-heading);
+}
+
+[data-theme="dark"] .form-control,
+[data-theme="dark"] .form-select,
+[data-theme="dark"] .topbar-search,
+[data-theme="dark"] .bg-light,
+[data-theme="dark"] pre.bg-light {
+  background-color: var(--sb-secondary-bg) !important;
+  color: var(--sb-heading) !important;
+  border-color: var(--sb-border) !important;
+}
+
+[data-theme="dark"] .form-control::placeholder {
+  color: var(--sb-body);
+}
+
+[data-theme="dark"] .bg-white,
+[data-theme="dark"] .input-group-text.bg-white {
+  background-color: var(--sb-surface) !important;
+  color: var(--sb-heading) !important;
+}
+
+[data-theme="dark"] .saas-table th {
+  background-color: var(--sb-secondary-bg);
+  color: var(--sb-body);
+  border-color: var(--sb-border);
+}
+
+[data-theme="dark"] .saas-table td {
+  color: var(--sb-heading);
+  border-color: var(--sb-border);
+}
+
+[data-theme="dark"] .loading-overlay {
+  background: rgba(11, 15, 23, 0.88);
+}
+
+[data-theme="dark"] .btn-close {
+  filter: invert(1) grayscale(100%) brightness(200%);
+}
+
+[data-theme="dark"] .sb-skeleton {
+  background: linear-gradient(90deg, #1E293B 25%, #273449 50%, #1E293B 75%);
+  background-size: 200% 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {

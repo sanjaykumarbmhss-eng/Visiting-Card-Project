@@ -229,9 +229,25 @@ window.SmartBiz = (() => {
     activeCounterFrames.set(el, id);
   }
 
+  function getTheme() {
+    return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+  }
+
+  function getChartTheme() {
+    const dark = getTheme() === "dark";
+    return {
+      textColor: dark ? "#CBD5E1" : "#475569",
+      gridColor: dark ? "rgba(148, 163, 184, 0.14)" : "rgba(15, 23, 42, 0.06)",
+      tooltipBg: dark ? "#1E293B" : "#0F172A",
+      borderColor: dark ? "#111827" : "#FFFFFF",
+    };
+  }
+
   return {
     TypingDots,
     animateCounter,
+    getTheme,
+    getChartTheme,
     getCsrfToken,
     showLoading,
     hideLoading,
@@ -245,6 +261,32 @@ window.SmartBiz = (() => {
 document.addEventListener("DOMContentLoaded", () => {
   if (window.lucide) {
     window.lucide.createIcons();
+  }
+
+  // Light / Dark Theme Toggle
+  const themeBtn = document.getElementById("themeToggleBtn");
+  const syncThemeIcons = (theme) => {
+    if (!themeBtn) return;
+    const moon = themeBtn.querySelector(".theme-icon-moon");
+    const sun = themeBtn.querySelector(".theme-icon-sun");
+    if (moon && sun) {
+      moon.classList.toggle("d-none", theme === "dark");
+      sun.classList.toggle("d-none", theme !== "dark");
+    }
+    themeBtn.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
+  };
+  syncThemeIcons(window.SmartBiz.getTheme());
+
+  if (themeBtn) {
+    themeBtn.addEventListener("click", () => {
+      const next = window.SmartBiz.getTheme() === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      try {
+        localStorage.setItem("smartbiz_theme", next);
+      } catch (e) {}
+      syncThemeIcons(next);
+      window.dispatchEvent(new CustomEvent("smartbiz:themechange", { detail: { theme: next } }));
+    });
   }
 
   // Slim collapsible desktop sidebar

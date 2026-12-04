@@ -64,12 +64,23 @@
   <meta name="theme-color" content="#FFFFFF">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{% block title %}SmartBiz – Visiting Card &amp; Supplier Manager{% endblock %}</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("smartbiz_theme");
+        var theme = saved === "dark" || saved === "light"
+          ? saved
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (e) {}
+    })();
+  </script>
 
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}">
   <link href="{{ url_for('static', filename='vendor/bootstrap/bootstrap.min.css') }}" rel="stylesheet">
   <link href="{{ url_for('static', filename='vendor/bootstrap-icons/bootstrap-icons.min.css') }}" rel="stylesheet">
-  <link href="{{ url_for('static', filename='css/style.css', v='20261204c') }}" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/style.css', v='20261204d') }}" rel="stylesheet">
   {% block head_extra %}{% endblock %}
 </head>
 <body class="{% if current_user.is_authenticated %}has-bottom-nav{% endif %}">
@@ -114,6 +125,12 @@
         </div>
 
         <div class="d-flex align-items-center gap-2">
+          <!-- Light/Dark Theme Toggle -->
+          <button class="topbar-icon-btn" type="button" id="themeToggleBtn" aria-label="Toggle color theme" title="Switch light / dark theme">
+            <i data-lucide="moon" class="theme-icon-moon"></i>
+            <i data-lucide="sun" class="theme-icon-sun d-none"></i>
+          </button>
+
           <!-- Notifications Bell Dropdown -->
           <div class="dropdown">
             <button class="topbar-icon-btn" type="button" id="notifDropdownBtn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Notifications">
@@ -236,7 +253,7 @@
 
   <script src="{{ url_for('static', filename='vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
   <script src="{{ url_for('static', filename='vendor/lucide/lucide.min.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/app.js', v='20261204b') }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js', v='20261204d') }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>
