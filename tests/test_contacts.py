@@ -10,7 +10,7 @@ import pytest
 
 from app import create_app
 from database.db import db, seed_default_categories, seed_default_materials
-from database.models import Contact, Material, contact_materials
+from database.models import Material, Supplier, SupplierMaterial, SupplierPhone
 from services.contact_service import (
     build_filtered_contacts_query,
     create_manual_contact,
@@ -77,37 +77,63 @@ def test_10000_seeded_suppliers_search_under_1_second(app_ctx) -> None:
 
     # Bulk-insert 10,000 suppliers efficiently
     rows = []
+    phone_rows = []
     target_id = uuid.uuid4()
     for i in range(9999):
+        sup_id = uuid.uuid4()
         rows.append(
             {
-                "id": uuid.uuid4(),
+                "id": sup_id,
                 "company_name": f"Supplier Corp {i}",
-                "primary_contact_person": f"Contact {i}",
-                "primary_mobile": f"+91 98000 {i:05d}",
-                "primary_mobile_norm": f"98000{i:05d}",
                 "city": "Mumbai" if i % 2 == 0 else "Pune",
                 "state": "Maharashtra",
+                "country": "India",
                 "created_at": now,
                 "updated_at": now,
+            }
+        )
+        phone_rows.append(
+            {
+                "id": uuid.uuid4(),
+                "supplier_id": sup_id,
+                "raw_number": f"+91 98000 {i:05d}",
+                "normalized_number": f"98000{i:05d}",
+                "phone_type": "mobile",
+                "source_side": "front",
             }
         )
     rows.append(
         {
             "id": target_id,
             "company_name": "Precision Motors & Drives India",
-            "primary_contact_person": "Ramesh Iyer",
-            "primary_mobile": "+91 98400 77889",
-            "primary_mobile_norm": "9840077889",
-            "gst_number": "33AAACP1234A1Z5",
+            "gstin": "33AAACP1234A1Z5",
             "city": "Chennai",
             "state": "Tamil Nadu",
+            "country": "India",
             "created_at": now,
             "updated_at": now,
         }
     )
-    db.session.bulk_insert_mappings(Contact, rows)
-    db.session.execute(contact_materials.insert().values(contact_id=target_id, material_id=motor_mat.id))
+    phone_rows.append(
+        {
+            "id": uuid.uuid4(),
+            "supplier_id": target_id,
+            "raw_number": "+91 98400 77889",
+            "normalized_number": "9840077889",
+            "phone_type": "mobile",
+            "source_side": "front",
+        }
+    )
+    db.session.bulk_insert_mappings(Supplier, rows)
+    db.session.bulk_insert_mappings(SupplierPhone, phone_rows)
+    db.session.add(
+        SupplierMaterial(
+            supplier_id=target_id,
+            material_id=motor_mat.id,
+            name=motor_mat.name,
+            item_type="material",
+        )
+    )
     db.session.commit()
 
     start = time.perf_counter()

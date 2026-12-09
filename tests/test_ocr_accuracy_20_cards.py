@@ -390,7 +390,8 @@ def test_multiline_address_bridging_includes_middle_locality() -> None:
     addr = res["fields"]["full_address"]["value"]
     assert "No. 88, 2nd Floor, Sai Complex" in addr
     assert "RS Puram" in addr
-    assert "Coimbatore - 641002" in addr
+    assert res["fields"]["city"]["value"] == "Coimbatore"
+    assert res["fields"]["pin_code"]["value"] == "641002"
 
 
 def test_three_phones_preserve_additional_numbers() -> None:

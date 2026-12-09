@@ -44,7 +44,7 @@
     <div class="card shadow-sm p-4">
       <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
         <div>
-          <h1 class="h3 fw-bold mb-1">{{ contact.company_name or 'Unnamed Supplier' }}</h1>
+          <h1 class="h3 fw-bold mb-1">{{ contact.company_name or contact.primary_contact_person or 'Unnamed Supplier' }}</h1>
           <div class="text-muted">
             {{ contact.primary_contact_person or '' }}
             {% if contact.designation %} &middot; {{ contact.designation }}{% endif %}
@@ -108,11 +108,31 @@
         <dt class="col-sm-4 text-muted">Landline</dt>
         <dd class="col-sm-8">{{ contact.landline or '—' }}</dd>
 
+        {% if contact.phones|length > 2 %}
+        <dt class="col-sm-4 text-muted">All Phone Numbers</dt>
+        <dd class="col-sm-8">{{ contact.phones | map(attribute='raw_number') | join(', ') }}</dd>
+        {% endif %}
+
+        {% if contact.contacts|length > 2 %}
+        <dt class="col-sm-4 text-muted">All Contacts</dt>
+        <dd class="col-sm-8">
+          {% for sc in contact.contacts %}
+            <div>{{ sc.name }}{% if sc.designation %} ({{ sc.designation }}){% endif %}</div>
+          {% endfor %}
+        </dd>
+        {% endif %}
+
         <dt class="col-sm-4 text-muted">GST Number</dt>
         <dd class="col-sm-8 font-monospace">{{ contact.gst_number or '—' }}</dd>
 
         <dt class="col-sm-4 text-muted">Email</dt>
-        <dd class="col-sm-8">{{ contact.email or '—' }}</dd>
+        <dd class="col-sm-8">
+          {% if contact.emails %}
+            {{ contact.emails | map(attribute='email') | join(', ') }}
+          {% else %}
+            —
+          {% endif %}
+        </dd>
 
         <dt class="col-sm-4 text-muted">Website</dt>
         <dd class="col-sm-8">{{ contact.website or '—' }}</dd>
@@ -159,7 +179,7 @@
       <div class="modal-body">
         <div class="row g-3">
           <div class="col-12">
-            <label class="form-label small fw-medium">Company Name</label>
+            <label class="form-label small fw-medium">Name / Company Name</label>
             <input type="text" name="company_name" class="form-control" value="{{ contact.company_name or '' }}">
           </div>
           <div class="col-md-6">

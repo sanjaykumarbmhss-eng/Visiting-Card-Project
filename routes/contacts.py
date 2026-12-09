@@ -21,9 +21,12 @@ from flask import (
 from flask_login import login_required
 
 from database.db import db, slugify_text
-from database.models import Category, Contact
+from database.models import Category, Supplier
 from services.contact_service import (
+    SUPPLIER_DONUT_BUCKETS,
+    ContactServiceError,
     build_filtered_contacts_query,
+    classify_supplier_bucket,
     create_manual_contact,
     get_all_categories,
     get_all_materials,
@@ -54,11 +57,14 @@ def _parse_materials_input(raw: str | None) -> list[str]:
 def index():
     """Render searchable, filterable, sortable, paginated supplier directory."""
     page = max(1, request.args.get("page", 1, type=int))
-    per_page = min(
-        request.args.get(
-            "per_page", current_app.config.get("CONTACTS_PER_PAGE", 25), type=int
+    per_page = max(
+        5,
+        min(
+            request.args.get(
+                "per_page", current_app.config.get("CONTACTS_PER_PAGE", 25), type=int
+            ),
+            current_app.config.get("MAX_CONTACTS_PER_PAGE", 100),
         ),
-        current_app.config.get("MAX_CONTACTS_PER_PAGE", 100),
     )
 
     filters = {
@@ -72,38 +78,69 @@ def index():
         "sort": request.args.get("sort", "newest").strip() or "newest",
     }
 
+    bucket = request.args.get("bucket", "").strip()
+    if bucket not in SUPPLIER_DONUT_BUCKETS:
+        bucket = ""
+
     stmt = build_filtered_contacts_query(**filters)
+    if bucket:
+        matched_ids = [
+            c.id
+            for c in db.session.scalars(stmt).all()
+            if classify_supplier_bucket(c) == bucket
+        ]
+        stmt = (
+            build_filtered_contacts_query(**filters).where(Supplier.id.in_(matched_ids))
+            if matched_ids
+            else build_filtered_contacts_query(**filters).where(Supplier.id.is_(None))
+        )
     pagination = db.paginate(stmt, page=page, per_page=per_page, error_out=False)
+    filters["bucket"] = bucket
 
     categories = get_all_categories()
     materials = get_all_materials()
 
     distinct_cities = [
         row[0]
-        for row in db.session.query(Contact.city)
+        for row in db.session.query(Supplier.city)
         .filter(
-            Contact.deleted_at.is_(None),
-            Contact.city.isnot(None),
-            Contact.city != "",
+            Supplier.deleted_at.is_(None),
+            Supplier.city.isnot(None),
+            Supplier.city != "",
         )
         .distinct()
-        .order_by(Contact.city.asc())
+        .order_by(Supplier.city.asc())
         .limit(100)
         .all()
     ]
     distinct_states = [
         row[0]
-        for row in db.session.query(Contact.state)
+        for row in db.session.query(Supplier.state)
         .filter(
-            Contact.deleted_at.is_(None),
-            Contact.state.isnot(None),
-            Contact.state != "",
+            Supplier.deleted_at.is_(None),
+            Supplier.state.isnot(None),
+            Supplier.state != "",
         )
         .distinct()
-        .order_by(Contact.state.asc())
+        .order_by(Supplier.state.asc())
         .limit(50)
         .all()
     ]
+
+    active_filter_count = sum(
+        1
+        for k in (
+            "q",
+            "category_id",
+            "material_id",
+            "city",
+            "state",
+            "date_from",
+            "date_to",
+            "bucket",
+        )
+        if filters.get(k)
+    )
 
     return render_template(
         "contacts.html",
@@ -114,6 +151,8 @@ def index():
         distinct_cities=distinct_cities,
         distinct_states=distinct_states,
         filters=filters,
+        per_page=per_page,
+        active_filter_count=active_filter_count,
     )
 
 
@@ -132,11 +171,15 @@ def create_manual():
     category_inputs = request.form.getlist("category_ids")
     material_names = _parse_materials_input(request.form.get("materials_csv"))
 
-    contact = create_manual_contact(
-        form_data,
-        category_inputs=category_inputs,
-        material_names=material_names,
-    )
+    try:
+        contact = create_manual_contact(
+            form_data,
+            category_inputs=category_inputs,
+            material_names=material_names,
+        )
+    except ContactServiceError as exc:
+        flash(str(exc), "danger")
+        return redirect(request.referrer or url_for("contacts.index"))
     flash("Supplier added successfully.", "success")
     return redirect(url_for("contacts.detail", contact_id=contact.id))
 
@@ -149,9 +192,14 @@ def detail(contact_id: uuid.UUID):
     if contact is None:
         abort(404)
 
-    signed_images: dict[str, str | None] = {"front": None, "back": None}
-    for img in contact.images:
-        signed_images[img.side] = StorageService.get_signed_url(img.storage_path)
+    signed_images: dict[str, str | None] = {
+        "front": StorageService.get_signed_url(contact.front_image_path)
+        if contact.front_image_path
+        else None,
+        "back": StorageService.get_signed_url(contact.back_image_path)
+        if contact.back_image_path
+        else None,
+    }
 
     categories = get_all_categories()
     materials = get_all_materials()
@@ -170,12 +218,16 @@ def edit(contact_id: uuid.UUID):
     """Update a supplier contact, categories, and materials."""
     category_inputs = request.form.getlist("category_ids")
     material_names = _parse_materials_input(request.form.get("materials_csv"))
-    updated = update_contact(
-        contact_id,
-        request.form.to_dict(),
-        category_inputs=category_inputs,
-        material_names=material_names,
-    )
+    try:
+        updated = update_contact(
+            contact_id,
+            request.form.to_dict(),
+            category_inputs=category_inputs,
+            material_names=material_names,
+        )
+    except ContactServiceError as exc:
+        flash(str(exc), "danger")
+        return redirect(url_for("contacts.detail", contact_id=contact_id))
     if updated is None:
         abort(404)
     flash("Supplier updated successfully.", "success")

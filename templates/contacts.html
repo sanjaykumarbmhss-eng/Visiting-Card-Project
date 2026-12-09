@@ -6,7 +6,17 @@
   <div class="d-flex align-items-center gap-3">
     <span class="kpi-icon-pill sb-float-icon" style="animation-delay: 0.3s;"><i data-lucide="building-2"></i></span>
     <div>
-      <h1 class="page-heading mb-1">All Suppliers ({{ pagination.total }})</h1>
+      <h1 class="page-heading mb-1 d-flex flex-wrap align-items-center gap-2">
+        <span>All Suppliers ({{ pagination.total }})</span>
+        {% if filters.bucket %}
+          <span class="sb-bucket-badge fs-6" style="--sb-bucket-color: {{ supplier_bucket_color(filters.bucket) }};">{{ filters.bucket }}</span>
+        {% endif %}
+        {% if active_filter_count > 0 %}
+          <span class="badge rounded-pill text-bg-primary" style="font-size: 0.72rem; font-weight: 600;">
+            {{ active_filter_count }} filter{{ 's' if active_filter_count != 1 else '' }} active
+          </span>
+        {% endif %}
+      </h1>
       <p class="text-muted small mb-0">Search by company, phone, GSTIN, city, or materials supplied.</p>
     </div>
   </div>
@@ -29,118 +39,210 @@
   </div>
 </div>
 
-<!-- Search & Filters -->
-<form method="get" action="{{ url_for('contacts.index') }}" class="card shadow-sm p-3 mb-4" data-loading-message="Searching suppliers...">
-  <div class="row g-2">
-    <div class="col-md-4">
-      <input type="search" name="q" value="{{ filters.q }}" class="form-control" placeholder="Search company, name, phone, GST, material...">
+<!-- Structured 3-Row Search & Filters -->
+<form method="get" action="{{ url_for('contacts.index') }}" id="suppliersFilterForm" class="card shadow-sm sb-filter-card p-3 p-md-4 mb-4" data-loading-message="Searching suppliers...">
+  <input type="hidden" name="bucket" value="{{ filters.bucket }}">
+
+  <!-- Row 1: Company search, Material, Category, City, State -->
+  <div class="row g-2 align-items-end">
+    <div class="col-12 col-lg-4">
+      <label class="form-label small text-muted fw-medium mb-1" for="supplierSearchInput">Search Suppliers</label>
+      <div class="input-group sb-search-group">
+        <span class="input-group-text"><i class="bi bi-search"></i></span>
+        <input type="search" id="supplierSearchInput" name="q" value="{{ filters.q }}" class="form-control" placeholder="Company, contact, phone, GSTIN, material...">
+      </div>
     </div>
-    <div class="col-6 col-md-2">
-      <select name="material_id" class="form-select">
+    <div class="col-6 col-md-3 col-lg-2">
+      <label class="form-label small text-muted fw-medium mb-1" for="filterMaterial">Material</label>
+      <select id="filterMaterial" name="material_id" class="form-select">
         <option value="">All Materials</option>
         {% for mat in materials %}
           <option value="{{ mat.id }}" {% if filters.material_id == mat.id|string %}selected{% endif %}>{{ mat.name }}</option>
         {% endfor %}
       </select>
     </div>
-    <div class="col-6 col-md-2">
-      <select name="category_id" class="form-select">
+    <div class="col-6 col-md-3 col-lg-2">
+      <label class="form-label small text-muted fw-medium mb-1" for="filterCategory">Category</label>
+      <select id="filterCategory" name="category_id" class="form-select">
         <option value="">All Categories</option>
         {% for cat in categories %}
           <option value="{{ cat.id }}" {% if filters.category_id == cat.id|string %}selected{% endif %}>{{ cat.name }}</option>
         {% endfor %}
       </select>
     </div>
-    <div class="col-6 col-md-2">
-      <select name="city" class="form-select">
+    <div class="col-6 col-md-3 col-lg-2">
+      <label class="form-label small text-muted fw-medium mb-1" for="filterCity">City</label>
+      <select id="filterCity" name="city" class="form-select">
         <option value="">All Cities</option>
         {% for c in distinct_cities %}
           <option value="{{ c }}" {% if filters.city == c %}selected{% endif %}>{{ c }}</option>
         {% endfor %}
       </select>
     </div>
-    <div class="col-6 col-md-2">
-      <select name="state" class="form-select">
+    <div class="col-6 col-md-3 col-lg-2">
+      <label class="form-label small text-muted fw-medium mb-1" for="filterState">State</label>
+      <select id="filterState" name="state" class="form-select">
         <option value="">All States</option>
         {% for s in distinct_states %}
           <option value="{{ s }}" {% if filters.state == s %}selected{% endif %}>{{ s }}</option>
         {% endfor %}
       </select>
     </div>
+  </div>
+
+  <!-- Row 2: From date, To date, Sort by, Per-page, Reset & Apply -->
+  <div class="row g-2 align-items-end mt-2">
     <div class="col-6 col-md-2">
-      <input type="date" name="date_from" value="{{ filters.date_from }}" class="form-control" title="From date">
+      <label class="form-label small text-muted fw-medium mb-1" for="filterDateFrom">From Date</label>
+      <input type="date" id="filterDateFrom" name="date_from" value="{{ filters.date_from }}" class="form-control">
     </div>
     <div class="col-6 col-md-2">
-      <input type="date" name="date_to" value="{{ filters.date_to }}" class="form-control" title="To date">
+      <label class="form-label small text-muted fw-medium mb-1" for="filterDateTo">To Date</label>
+      <input type="date" id="filterDateTo" name="date_to" value="{{ filters.date_to }}" class="form-control">
     </div>
     <div class="col-6 col-md-2">
-      <select name="sort" class="form-select">
+      <label class="form-label small text-muted fw-medium mb-1" for="filterSort">Sort By</label>
+      <select id="filterSort" name="sort" class="form-select">
         <option value="newest" {% if filters.sort == 'newest' %}selected{% endif %}>Newest First</option>
         <option value="oldest" {% if filters.sort == 'oldest' %}selected{% endif %}>Oldest First</option>
         <option value="company_asc" {% if filters.sort == 'company_asc' %}selected{% endif %}>Company (A-Z)</option>
         <option value="name_asc" {% if filters.sort == 'name_asc' %}selected{% endif %}>Name (A-Z)</option>
       </select>
     </div>
-    <div class="col-12 col-md-6 d-flex gap-2 justify-content-md-end">
-      <a href="{{ url_for('contacts.index') }}" class="btn btn-outline-secondary flex-fill flex-md-grow-0">Reset</a>
-      <button type="submit" class="btn btn-primary px-4 flex-fill flex-md-grow-0"><i class="bi bi-funnel me-1"></i> Apply</button>
+    <div class="col-6 col-md-2">
+      <label class="form-label small text-muted fw-medium mb-1" for="filterPerPage">Rows / Page</label>
+      <select id="filterPerPage" name="per_page" class="form-select">
+        {% for size in (10, 25, 50, 100) %}
+          <option value="{{ size }}" {% if per_page == size %}selected{% endif %}>{{ size }} per page</option>
+        {% endfor %}
+      </select>
     </div>
+    <div class="col-12 col-md-4 d-flex gap-2 justify-content-md-end">
+      <a href="{{ url_for('contacts.index') }}" class="btn btn-outline-secondary flex-fill flex-md-grow-0">
+        <i class="bi bi-arrow-counterclockwise me-1"></i> Reset
+      </a>
+      <button type="submit" class="btn btn-primary px-4 flex-fill flex-md-grow-0">
+        <i class="bi bi-funnel me-1"></i> Apply
+      </button>
+    </div>
+  </div>
+
+  <!-- Row 3: Category Quick-Filter Chips -->
+  <div class="d-flex flex-wrap align-items-center gap-2 mt-3 pt-3 border-top">
+    <span class="small text-muted fw-medium me-1">Category Filter:</span>
+    <a href="{{ url_for('contacts.index', q=filters.q, material_id=filters.material_id, category_id=filters.category_id, city=filters.city, state=filters.state, date_from=filters.date_from, date_to=filters.date_to, sort=filters.sort, per_page=per_page) }}"
+       class="sb-bucket-pill {% if not filters.bucket %}is-active{% endif %}"
+       style="--sb-bucket-color: #2563EB;">
+      All
+    </a>
+    {% for b in supplier_buckets %}
+      <a href="{{ url_for('contacts.index', bucket=b, q=filters.q, material_id=filters.material_id, category_id=filters.category_id, city=filters.city, state=filters.state, date_from=filters.date_from, date_to=filters.date_to, sort=filters.sort, per_page=per_page) }}"
+         class="sb-bucket-pill {% if filters.bucket == b %}is-active{% endif %}"
+         style="--sb-bucket-color: {{ supplier_bucket_color(b) }};">
+        <span class="sb-pill-dot"></span>
+        <span>{{ b }}</span>
+      </a>
+    {% endfor %}
   </div>
 </form>
 
 {% if contacts %}
   <!-- Desktop Table View -->
-  <div class="card shadow-sm d-none d-md-block">
+  <div class="card shadow-sm d-none d-md-block overflow-hidden">
     <div class="table-responsive">
-      <table class="table saas-table mb-0">
+      <table class="table sb-suppliers-table align-middle mb-0">
         <thead>
           <tr>
-            <th>Company / Contact</th>
-            <th>Phone &amp; Email</th>
-            <th>Materials &amp; Categories</th>
-            <th>Location / GST</th>
-            <th class="text-end">Actions</th>
+            <th style="width: 26%;">Company / Contact</th>
+            <th style="width: 21%;">Phone &amp; Email</th>
+            <th style="width: 24%;">Materials &amp; Categories</th>
+            <th style="width: 14%;">Location / GST</th>
+            <th class="text-end" style="width: 15%; white-space: nowrap;">Actions</th>
           </tr>
         </thead>
         <tbody>
           {% for c in contacts %}
+          {% set bucket_name = classify_supplier_bucket(c) %}
+          {% set bucket_hex = supplier_bucket_color(bucket_name) %}
+          {% set display_name = c.company_name or c.primary_contact_person or 'Supplier' %}
+          {% set words = display_name.split() %}
+          {% set initials = ((words[0][0] ~ words[1][0]) if words|length > 1 else display_name[:2]).upper() %}
+          {% set wa_phone = c.whatsapp_number or c.primary_mobile or '' %}
           <tr>
             <td>
-              <a href="{{ url_for('contacts.detail', contact_id=c.id) }}" class="fw-semibold text-decoration-none text-dark">
-                {{ c.company_name or 'Unnamed Company' }}
-              </a>
-              <div class="small text-muted">
-                {{ c.primary_contact_person or '' }}{% if c.designation %} &middot; {{ c.designation }}{% endif %}
+              <div class="d-flex align-items-center gap-3">
+                <span class="sb-supplier-avatar" style="--sb-bucket-color: {{ bucket_hex }};">{{ initials }}</span>
+                <div class="min-w-0">
+                  <a href="{{ url_for('contacts.detail', contact_id=c.id) }}" class="fw-semibold text-decoration-none text-dark d-block text-truncate">
+                    {{ c.company_name or 'Unnamed Company' }}
+                  </a>
+                  <div class="small text-muted text-truncate">
+                    {{ c.primary_contact_person or '—' }}{% if c.designation %} &middot; {{ c.designation }}{% endif %}
+                  </div>
+                </div>
               </div>
             </td>
             <td>
-              {% if c.primary_mobile %}<div><a href="tel:{{ c.primary_mobile }}" class="text-decoration-none">{{ c.primary_mobile }}</a></div>{% endif %}
-              {% if c.email %}<div class="small"><a href="mailto:{{ c.email }}" class="text-muted text-decoration-none">{{ c.email }}</a></div>{% endif %}
+              {% if c.primary_mobile %}
+                <div class="small mb-1">
+                  <a href="tel:{{ c.primary_mobile }}" class="text-decoration-none text-dark d-inline-flex align-items-center gap-1">
+                    <i class="bi bi-telephone text-primary"></i>
+                    <span>{{ c.primary_mobile }}</span>
+                  </a>
+                </div>
+              {% endif %}
+              {% if c.email %}
+                <div class="small">
+                  <a href="mailto:{{ c.email }}" class="text-muted text-decoration-none d-inline-flex align-items-center gap-1 text-truncate" style="max-width: 210px;">
+                    <i class="bi bi-envelope"></i>
+                    <span class="text-truncate">{{ c.email }}</span>
+                  </a>
+                </div>
+              {% endif %}
+              {% if not c.primary_mobile and not c.email %}
+                <span class="text-muted small">—</span>
+              {% endif %}
             </td>
             <td>
-              <div class="d-flex flex-wrap gap-1">
-                {% for m in c.materials[:3] %}
+              <div class="d-flex flex-wrap gap-1 align-items-center">
+                <span class="sb-bucket-badge" style="--sb-bucket-color: {{ bucket_hex }};">{{ bucket_name }}</span>
+                {% for m in c.materials[:2] %}
                   <span class="badge bg-primary-subtle text-primary">{{ m.name }}</span>
                 {% endfor %}
-                {% if c.materials|length > 3 %}
-                  <span class="badge text-bg-light border">+{{ c.materials|length - 3 }}</span>
+                {% if c.materials|length > 2 %}
+                  <span class="badge text-bg-light border">+{{ c.materials|length - 2 }}</span>
                 {% endif %}
-                {% for cat in c.categories[:2] %}
+                {% for cat in c.categories[:1] %}
                   <span class="badge text-bg-light border">{{ cat.name }}</span>
                 {% endfor %}
               </div>
             </td>
             <td class="small">
-              <div>{{ c.city or '' }}{% if c.city and c.state %}, {% endif %}{{ c.state or '' }}</div>
+              <div class="fw-medium">{{ c.city or '' }}{% if c.city and c.state %}, {% endif %}{{ c.state or ('—' if not c.city else '') }}</div>
               {% if c.gst_number %}<div class="font-monospace text-muted">{{ c.gst_number }}</div>{% endif %}
             </td>
             <td class="text-end">
-              <div class="btn-group btn-group-sm">
-                {% if c.whatsapp_number %}
-                  <a href="https://wa.me/{{ c.whatsapp_number }}" target="_blank" rel="noopener" class="btn btn-outline-success" title="WhatsApp"><i class="bi bi-whatsapp"></i></a>
+              <div class="btn-group btn-group-sm" role="group" aria-label="Supplier actions">
+                {% if wa_phone %}
+                  <button type="button"
+                          class="btn sb-wa-btn sb-wa-trigger"
+                          data-phone="{{ wa_phone }}"
+                          data-company="{{ display_name }}"
+                          title="Chat on WhatsApp">
+                    <i class="bi bi-whatsapp"></i>
+                  </button>
                 {% endif %}
-                <a href="{{ url_for('contacts.detail', contact_id=c.id) }}" class="btn btn-outline-primary" title="View"><i class="bi bi-eye"></i></a>
-                <button type="button" class="btn btn-outline-danger delete-contact-btn" data-id="{{ c.id }}" data-name="{{ c.company_name or c.primary_contact_person or 'this supplier' }}" title="Delete">
+                <a href="{{ url_for('contacts.detail', contact_id=c.id) }}" class="btn btn-outline-primary" title="View Supplier">
+                  <i class="bi bi-eye"></i>
+                </a>
+                <a href="{{ url_for('contacts.detail', contact_id=c.id) }}#edit" class="btn btn-outline-secondary" title="Edit Supplier">
+                  <i class="bi bi-pencil"></i>
+                </a>
+                <button type="button"
+                        class="btn sb-action-delete delete-contact-btn"
+                        data-id="{{ c.id }}"
+                        data-name="{{ c.company_name or c.primary_contact_person or 'this supplier' }}"
+                        title="Delete Supplier">
                   <i class="bi bi-trash"></i>
                 </button>
               </div>
@@ -155,57 +257,95 @@
   <!-- Mobile Card View -->
   <div class="d-md-none d-flex flex-column gap-3">
     {% for c in contacts %}
+    {% set bucket_name = classify_supplier_bucket(c) %}
+    {% set bucket_hex = supplier_bucket_color(bucket_name) %}
+    {% set display_name = c.company_name or c.primary_contact_person or 'Supplier' %}
+    {% set words = display_name.split() %}
+    {% set initials = ((words[0][0] ~ words[1][0]) if words|length > 1 else display_name[:2]).upper() %}
+    {% set wa_phone = c.whatsapp_number or c.primary_mobile or '' %}
     <div class="card shadow-sm p-3">
       <div class="d-flex justify-content-between align-items-start gap-2">
-        <div>
-          <a href="{{ url_for('contacts.detail', contact_id=c.id) }}" class="fw-bold text-decoration-none text-dark fs-6">
-            {{ c.company_name or c.primary_contact_person or 'Unnamed Supplier' }}
-          </a>
-          {% if c.primary_contact_person and c.company_name %}
-            <div class="small text-muted">{{ c.primary_contact_person }}{% if c.designation %} ({{ c.designation }}){% endif %}</div>
-          {% endif %}
+        <div class="d-flex align-items-center gap-2 flex-grow-1" style="min-width: 0;">
+          <span class="sb-supplier-avatar" style="--sb-bucket-color: {{ bucket_hex }};">{{ initials }}</span>
+          <div class="flex-grow-1" style="min-width: 0;">
+            <a href="{{ url_for('contacts.detail', contact_id=c.id) }}" class="fw-bold text-decoration-none text-dark fs-6 d-block text-truncate">
+              {{ c.company_name or c.primary_contact_person or 'Unnamed Supplier' }}
+            </a>
+            {% if c.primary_contact_person and c.company_name %}
+              <div class="small text-muted text-truncate">{{ c.primary_contact_person }}{% if c.designation %} ({{ c.designation }}){% endif %}</div>
+            {% endif %}
+          </div>
         </div>
+        <button type="button"
+                class="btn btn-sm sb-action-delete delete-contact-btn"
+                data-id="{{ c.id }}"
+                data-name="{{ c.company_name or c.primary_contact_person or 'this supplier' }}"
+                title="Delete">
+          <i class="bi bi-trash"></i>
+        </button>
       </div>
-      <div class="d-flex flex-wrap gap-1 mt-2">
-        {% for m in c.materials[:4] %}
+      <div class="d-flex flex-wrap gap-1 mt-2 align-items-center">
+        <span class="sb-bucket-badge" style="--sb-bucket-color: {{ bucket_hex }};">{{ bucket_name }}</span>
+        {% for m in c.materials[:3] %}
           <span class="badge bg-primary-subtle text-primary">{{ m.name }}</span>
         {% endfor %}
       </div>
-      <div class="small text-muted mt-1">{{ c.city or '' }}{% if c.city and c.state %}, {% endif %}{{ c.state or '' }}</div>
-      <div class="d-flex gap-2 mt-3">
+      <div class="small text-muted mt-2">
+        {% if c.city or c.state %}<i class="bi bi-geo-alt me-1"></i>{{ c.city or '' }}{% if c.city and c.state %}, {% endif %}{{ c.state or '' }}{% endif %}
+        {% if c.gst_number %}<span class="font-monospace ms-2">{{ c.gst_number }}</span>{% endif %}
+      </div>
+      <div class="d-flex flex-wrap gap-2 mt-3">
         {% if c.primary_mobile %}
-          <a href="tel:{{ c.primary_mobile }}" class="btn btn-outline-primary flex-fill"><i class="bi bi-telephone"></i> Call</a>
+          <a href="tel:{{ c.primary_mobile }}" class="btn btn-sm btn-outline-primary flex-fill"><i class="bi bi-telephone me-1"></i>Call</a>
         {% endif %}
-        {% if c.whatsapp_number %}
-          <a href="https://wa.me/{{ c.whatsapp_number }}" target="_blank" rel="noopener" class="btn btn-outline-success flex-fill"><i class="bi bi-whatsapp"></i> WhatsApp</a>
+        {% if wa_phone %}
+          <button type="button" class="btn btn-sm sb-wa-btn sb-wa-trigger flex-fill" data-phone="{{ wa_phone }}" data-company="{{ display_name }}">
+            <i class="bi bi-whatsapp me-1"></i>WhatsApp
+          </button>
         {% endif %}
-        <a href="{{ url_for('contacts.detail', contact_id=c.id) }}" class="btn btn-primary flex-fill">View</a>
+        <a href="{{ url_for('contacts.detail', contact_id=c.id) }}" class="btn btn-sm btn-primary flex-fill">View</a>
+        <a href="{{ url_for('contacts.detail', contact_id=c.id) }}#edit" class="btn btn-sm btn-outline-secondary flex-fill">Edit</a>
       </div>
     </div>
     {% endfor %}
   </div>
 
-  <!-- Pagination -->
-  {% if pagination.pages > 1 %}
-  <nav class="mt-4" aria-label="Suppliers pagination">
-    <ul class="pagination justify-content-center">
-      <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
-        <a class="page-link" href="{{ url_for('contacts.index', page=pagination.prev_num, **filters) }}">Previous</a>
-      </li>
-      <li class="page-item disabled">
-        <span class="page-link">Page {{ pagination.page }} of {{ pagination.pages }}</span>
-      </li>
-      <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
-        <a class="page-link" href="{{ url_for('contacts.index', page=pagination.next_num, **filters) }}">Next</a>
-      </li>
-    </ul>
-  </nav>
-  {% endif %}
+  <!-- Pagination & Summary -->
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4">
+    {% set start_idx = ((pagination.page - 1) * per_page) + 1 %}
+    {% set end_idx = [pagination.page * per_page, pagination.total] | min %}
+    <div class="small text-muted">
+      Showing <strong>{{ start_idx }}–{{ end_idx }}</strong> of <strong>{{ pagination.total }}</strong> supplier{{ 's' if pagination.total != 1 else '' }}
+    </div>
+    {% if pagination.pages > 1 %}
+    <nav aria-label="Suppliers pagination">
+      <ul class="pagination pagination-sm mb-0">
+        <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+          <a class="page-link" href="{{ url_for('contacts.index', page=pagination.prev_num, per_page=per_page, **filters) }}">Previous</a>
+        </li>
+        <li class="page-item disabled">
+          <span class="page-link">Page {{ pagination.page }} of {{ pagination.pages }}</span>
+        </li>
+        <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+          <a class="page-link" href="{{ url_for('contacts.index', page=pagination.next_num, per_page=per_page, **filters) }}">Next</a>
+        </li>
+      </ul>
+    </nav>
+    {% endif %}
+  </div>
 {% else %}
   <div class="card shadow-sm p-5 text-center text-muted">
     <i class="bi bi-inbox fs-1 mb-2"></i>
-    <p class="mb-2">No matching suppliers found.</p>
-    <a href="{{ url_for('scanner.index') }}" class="btn btn-primary mx-auto">Scan a Visiting Card</a>
+    {% if active_filter_count > 0 %}
+      <p class="fw-semibold text-dark mb-1">No suppliers match your active filters.</p>
+      <p class="small mb-3">Try clearing one or more search filters or selecting a different category.</p>
+      <a href="{{ url_for('contacts.index') }}" class="btn btn-outline-primary mx-auto">
+        <i class="bi bi-arrow-counterclockwise me-1"></i> Reset All Filters
+      </a>
+    {% else %}
+      <p class="mb-2">No suppliers recorded yet.</p>
+      <a href="{{ url_for('scanner.index') }}" class="btn btn-primary mx-auto">Scan a Visiting Card</a>
+    {% endif %}
   </div>
 {% endif %}
 
@@ -280,6 +420,29 @@
         form.action = `/contacts/${btn.dataset.id}/delete`;
         targetName.textContent = btn.dataset.name;
         modal.show();
+      });
+    });
+
+    const perPageSelect = document.getElementById("filterPerPage");
+    const filterForm = document.getElementById("suppliersFilterForm");
+    if (perPageSelect && filterForm) {
+      perPageSelect.addEventListener("change", () => filterForm.submit());
+    }
+
+    document.querySelectorAll(".sb-wa-trigger").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const raw = (btn.dataset.phone || "").trim();
+        let digits = raw.replace(/\D/g, "");
+        if (digits.length === 10) {
+          digits = `91${digits}`;
+        }
+        if (digits.length < 7 || digits.length > 15) {
+          if (window.SmartBiz?.showToast) {
+            window.SmartBiz.showToast("Valid phone number is required to open WhatsApp.", "warning");
+          }
+          return;
+        }
+        window.open(`https://wa.me/${digits}`, "_blank", "noopener,noreferrer");
       });
     });
   });

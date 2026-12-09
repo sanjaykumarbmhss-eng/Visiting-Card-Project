@@ -157,6 +157,7 @@ def _register_blueprints(app: Flask) -> None:
         ("routes.scanner", "scanner_bp"),
         ("routes.contacts", "contacts_bp"),
         ("routes.materials", "materials_bp"),
+        ("routes.api", "api_bp"),
     ]
     for module_path, attr_name in blueprint_specs:
         try:
@@ -164,7 +165,7 @@ def _register_blueprints(app: Flask) -> None:
             bp = getattr(module, attr_name)
             app.register_blueprint(bp)
         except ImportError as exc:
-            app.logger.debug("Blueprint %s.%s not yet registered: %s", module_path, attr_name, exc)
+            app.logger.warning("Blueprint %s.%s failed to load: %s", module_path, attr_name, exc)
 
 
 def _register_core_routes(app: Flask) -> None:
@@ -244,6 +245,15 @@ def create_app(config_name: str | None = None) -> Flask:
     _register_core_routes(app)
     _register_blueprints(app)
 
+    if not app.config.get("TESTING"):
+        try:
+            from services.ocr_service import get_ocr_engine
+
+            with app.app_context():
+                get_ocr_engine().warmup()
+        except Exception:
+            app.logger.exception("OCR engine startup warmup failed")
+
     @app.context_processor
     def inject_nav_notifications() -> dict[str, Any]:
         """Provide real DB-backed notification counts for the top navbar bell."""
@@ -263,10 +273,24 @@ def create_app(config_name: str | None = None) -> Flask:
                         .count()
                     )
                 except Exception:
+                    app.logger.exception("Failed counting pending bulk review items")
                     info["pending_review_count"] = 0
         except Exception:
-            pass
-        return {"nav_notifications": info}
+            app.logger.exception("Failed building nav notification context")
+        from services.contact_service import (
+            SUPPLIER_BUCKET_COLORS,
+            SUPPLIER_DONUT_BUCKETS,
+            classify_supplier_bucket,
+            get_supplier_bucket_color,
+        )
+
+        return {
+            "nav_notifications": info,
+            "supplier_buckets": SUPPLIER_DONUT_BUCKETS,
+            "supplier_bucket_colors": SUPPLIER_BUCKET_COLORS,
+            "classify_supplier_bucket": classify_supplier_bucket,
+            "supplier_bucket_color": get_supplier_bucket_color,
+        }
 
     return app
 

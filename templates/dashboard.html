@@ -111,9 +111,83 @@
   </div>
 </div>
 
-<!-- Recent Suppliers Table & Category Overview -->
+<!-- Primary Analytics Row: Supplier Categories Donut (Left) & Card Scanning Activity Area (Right) -->
+<div class="row g-4 mb-4" data-reveal>
+  <!-- LEFT: Supplier Categories – Donut Chart -->
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between align-items-center py-3">
+        <div>
+          <h2 class="card-heading mb-0">Supplier Categories</h2>
+          <p class="small text-muted mb-0">Click a segment or category to view suppliers</p>
+        </div>
+        <span class="kpi-icon-pill sb-float-icon" style="animation-delay: 0.4s;"><i data-lucide="pie-chart"></i></span>
+      </div>
+      <div class="card-body d-flex flex-column justify-content-center">
+        <div class="row g-3 align-items-center">
+          <div class="col-sm-6 position-relative d-flex align-items-center justify-content-center" style="min-height: 230px;">
+            <div id="chartSkeleton" class="sb-skeleton w-100 position-absolute top-0 start-0 h-100 rounded" style="z-index: 1; opacity: 0.55; transition: opacity 250ms ease;" aria-hidden="true"></div>
+            <canvas id="categoryChart" style="max-height: 225px; position: relative; z-index: 2; cursor: pointer;"></canvas>
+            <div id="donutCenterLabel" class="position-absolute top-50 start-50 translate-middle text-center" style="pointer-events: none; z-index: 2;">
+              <div id="donutTotalValue" class="fw-bold lh-1" style="font-size: 1.65rem; font-variant-numeric: tabular-nums;">{{ donut_data.total if donut_data else 0 }}</div>
+              <div class="text-muted" style="font-size: 0.72rem; letter-spacing: 0.02em;">Total Suppliers</div>
+            </div>
+          </div>
+          <div class="col-sm-6">
+            <div id="categoryLegendList" class="d-flex flex-column gap-2">
+              {% if donut_data and donut_data['items'] %}
+                {% for item in donut_data['items'] %}
+                <a href="{{ url_for('contacts.index', bucket=item.name) }}"
+                   class="d-flex align-items-center justify-content-between text-decoration-none px-2 py-1 rounded sb-legend-row"
+                   data-bucket="{{ item.name }}"
+                   style="--sb-bucket-color: {{ item.color or supplier_bucket_color(item.name) }}; font-size: 0.85rem;">
+                  <span class="d-flex align-items-center gap-2 text-truncate">
+                    <span class="sb-legend-dot rounded-circle flex-shrink-0" style="width: 10px; height: 10px; display: inline-block; background-color: {{ item.color or supplier_bucket_color(item.name) }};"></span>
+                    <span class="fw-medium sb-legend-name text-truncate">{{ item.name }}</span>
+                  </span>
+                  <span class="d-flex align-items-center gap-2 flex-shrink-0 ms-2" style="font-variant-numeric: tabular-nums;">
+                    <span class="fw-semibold sb-legend-count">{{ item.count }}</span>
+                    <span class="text-muted small sb-legend-pct">({{ item.percentage }}%)</span>
+                  </span>
+                </a>
+                {% endfor %}
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Card Scanning Activity – Area Chart -->
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
+        <div>
+          <h2 class="card-heading mb-0">Card Scanning Activity</h2>
+          <p class="small text-muted mb-0">
+            Total scanned in period:
+            <strong id="scanActivityTotalBadge" class="text-primary" style="font-variant-numeric: tabular-nums;">0</strong>
+          </p>
+        </div>
+        <div class="btn-group btn-group-sm" role="group" id="scanActivityFilterGroup" aria-label="Scanning activity period">
+          <button type="button" class="btn btn-outline-secondary" data-activity-range="day">Daily</button>
+          <button type="button" class="btn btn-outline-secondary" data-activity-range="week">Weekly</button>
+          <button type="button" class="btn btn-outline-secondary active" data-activity-range="month">Monthly</button>
+          <button type="button" class="btn btn-outline-secondary" data-activity-range="year">Yearly</button>
+        </div>
+      </div>
+      <div class="card-body position-relative" style="min-height: 240px;">
+        <canvas id="scansTrendChart" style="max-height: 230px;"></canvas>
+        <p id="scansTrendEmpty" class="text-muted small text-center my-5 d-none">No visiting card scans recorded in the selected period.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Recent Suppliers & Top Materials Supplied -->
 <div class="row g-4" data-reveal>
-  <div class="col-lg-8">
+  <div class="col-lg-7">
     <div class="card h-100">
       <div class="card-header d-flex justify-content-between align-items-center py-3">
         <h2 class="card-heading mb-0">Recent Suppliers</h2>
@@ -124,7 +198,7 @@
         <table class="table saas-table mb-0">
           <thead>
             <tr>
-              <th>Company Name</th>
+              <th>Name / Company Name</th>
               <th>Contact Person</th>
               <th>Phone</th>
               <th>Material Category</th>
@@ -135,7 +209,7 @@
           </thead>
           <tbody>
             {% for c in recent_contacts[:5] %}
-            <tr>
+            <tr data-stagger>
               <td>
                 <a href="{{ url_for('contacts.detail', contact_id=c.id) }}" class="fw-semibold text-decoration-none text-dark">
                   {{ c.company_name or 'Unnamed Supplier' }}
@@ -150,13 +224,13 @@
                 {% endif %}
               </td>
               <td>
-                {% if c.materials %}
-                  <span class="badge bg-primary-subtle">{{ c.materials[0].name }}</span>
-                {% elif c.categories %}
-                  <span class="badge bg-primary-subtle">{{ c.categories[0].name }}</span>
-                {% else %}
-                  <span class="text-muted">—</span>
-                {% endif %}
+                {% set bucket_name = classify_supplier_bucket(c) %}
+                <div class="d-flex flex-wrap align-items-center gap-1">
+                  <span class="sb-bucket-badge" style="--sb-bucket-color: {{ supplier_bucket_color(bucket_name) }};">{{ bucket_name }}</span>
+                  {% if c.materials %}
+                    <span class="badge bg-primary-subtle">{{ c.materials[0].name }}</span>
+                  {% endif %}
+                </div>
               </td>
               <td class="text-muted">{{ c.city or c.state or '—' }}</td>
               <td class="small-label">{{ c.created_at.strftime('%d %b %Y') if c.created_at else '—' }}</td>
@@ -176,47 +250,15 @@
     </div>
   </div>
 
-  <!-- Supplier Category Overview -->
-  <div class="col-lg-4">
-    <div class="card h-100">
-      <div class="card-header d-flex justify-content-between align-items-center py-3">
-        <h2 class="card-heading mb-0">Supplier Category Overview</h2>
-        <span class="kpi-icon-pill sb-float-icon" style="animation-delay: 0.9s;"><i data-lucide="pie-chart"></i></span>
-      </div>
-      <div class="card-body d-flex align-items-center justify-content-center position-relative">
-        {% if chart_labels %}
-          <div id="chartSkeleton" class="sb-skeleton w-100 position-absolute top-0 start-0 h-100" style="z-index: 1; opacity: 0.55; transition: opacity 250ms ease;" aria-hidden="true"></div>
-          <canvas id="categoryChart" style="max-height: 260px; position: relative; z-index: 2;"></canvas>
-        {% else %}
-          <p class="text-muted mb-0">Category chart will appear after your first saved supplier.</p>
-        {% endif %}
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- Analytics Charts Row (Scans Trend & Top Materials) -->
-<div class="row g-4 mt-1" data-reveal>
-  <div class="col-lg-6">
-    <div class="card h-100">
-      <div class="card-header d-flex justify-content-between align-items-center py-3">
-        <h2 class="card-heading mb-0">Card Scans &amp; Suppliers Trend</h2>
-        <span class="small-label" id="trendRangeBadge">All Time</span>
-      </div>
-      <div class="card-body position-relative" style="min-height: 240px;">
-        <canvas id="scansTrendChart" style="max-height: 220px;"></canvas>
-        <p id="scansTrendEmpty" class="text-muted small text-center my-5 d-none">No scan activity in the selected range.</p>
-      </div>
-    </div>
-  </div>
-  <div class="col-lg-6">
+  <!-- Top Materials Supplied (preserved) -->
+  <div class="col-lg-5">
     <div class="card h-100">
       <div class="card-header d-flex justify-content-between align-items-center py-3">
         <h2 class="card-heading mb-0">Top Materials Supplied</h2>
         <a href="{{ url_for('materials.index') }}" class="small fw-medium text-primary text-decoration-none">All Materials &rarr;</a>
       </div>
       <div class="card-body position-relative" style="min-height: 240px;">
-        <canvas id="materialsBarChart" style="max-height: 220px;"></canvas>
+        <canvas id="materialsBarChart" style="max-height: 240px;"></canvas>
         <p id="materialsBarEmpty" class="text-muted small text-center my-5 d-none">No material associations recorded yet.</p>
       </div>
     </div>
@@ -231,32 +273,101 @@
 <script>
   document.addEventListener("DOMContentLoaded", () => {
     const chartTheme = () => window.SmartBiz.getChartTheme();
+    const CATEGORY_COLOR_MAP = {
+      "Automation": "#3B82F6",
+      "Electrical": "#0D9488",
+      "Mechanical": "#8B5CF6",
+      "Motors & Pumps": "#0891B2",
+      "O-Ring": "#10B981",
+      "Others": "#64748B"
+    };
+    const getCategoryColor = (name, fallback) => CATEGORY_COLOR_MAP[name] || fallback || "#64748B";
     let categoryChart = null;
     let trendChart = null;
     let materialsChart = null;
 
-    const catCtx = document.getElementById("categoryChart");
-    if (catCtx && {{ 'true' if chart_labels else 'false' }}) {
+    function syncLegendColors() {
+      document.querySelectorAll("#categoryLegendList .sb-legend-row").forEach((row) => {
+        const bucket = row.dataset.bucket || "";
+        const color = getCategoryColor(bucket);
+        row.style.setProperty("--sb-bucket-color", color);
+        const dot = row.querySelector(".sb-legend-dot");
+        if (dot) dot.style.backgroundColor = color;
+      });
+    }
+    syncLegendColors();
+
+    function renderDonutChart(donut) {
+      const catCtx = document.getElementById("categoryChart");
+      const totalEl = document.getElementById("donutTotalValue");
+      const legendEl = document.getElementById("categoryLegendList");
+      if (!catCtx || !donut) return;
+
+      const labels = donut.labels || [];
+      const values = donut.values || [];
+      const apiColors = donut.colors || [];
+      const items = donut.items || [];
+      const total = donut.total ?? values.reduce((a, b) => a + b, 0);
+
+      if (totalEl) totalEl.textContent = String(total);
+
+      if (legendEl && items.length) {
+        legendEl.innerHTML = items.map((item) => {
+          const color = getCategoryColor(item.name, item.color);
+          const href = `/contacts/?bucket=${encodeURIComponent(item.name)}`;
+          return `
+            <a href="${href}"
+               class="d-flex align-items-center justify-content-between text-decoration-none px-2 py-1 rounded sb-legend-row"
+               data-bucket="${item.name}"
+               style="--sb-bucket-color: ${color}; font-size: 0.85rem;">
+              <span class="d-flex align-items-center gap-2 text-truncate">
+                <span class="sb-legend-dot rounded-circle flex-shrink-0" style="width: 10px; height: 10px; display: inline-block; background-color: ${color};"></span>
+                <span class="fw-medium sb-legend-name text-truncate">${item.name}</span>
+              </span>
+              <span class="d-flex align-items-center gap-2 flex-shrink-0 ms-2" style="font-variant-numeric: tabular-nums;">
+                <span class="fw-semibold sb-legend-count">${item.count}</span>
+                <span class="text-muted small sb-legend-pct">(${item.percentage}%)</span>
+              </span>
+            </a>
+          `;
+        }).join("");
+      }
+
       const ct = chartTheme();
+      const hasAny = values.some((v) => v > 0);
+      const chartData = hasAny ? values : [1];
+      const mappedColors = labels.map((name, idx) => getCategoryColor(name, apiColors[idx]));
+      const chartColors = hasAny ? mappedColors : ["#E2E8F0"];
+      const chartLabels = hasAny ? labels : ["No suppliers yet"];
+
+      if (categoryChart) {
+        categoryChart.data.labels = chartLabels;
+        categoryChart.data.datasets[0].data = chartData;
+        categoryChart.data.datasets[0].backgroundColor = chartColors;
+        categoryChart.data.datasets[0].borderColor = ct.borderColor;
+        categoryChart.options.plugins.tooltip.backgroundColor = ct.tooltipBg;
+        categoryChart.update();
+        return;
+      }
+
       categoryChart = new Chart(catCtx, {
         type: "doughnut",
         data: {
-          labels: {{ chart_labels | tojson }},
+          labels: chartLabels,
           datasets: [{
-            data: {{ chart_values | tojson }},
-            backgroundColor: [
-              "#2563EB", "#171717", "#16A34A", "#64748B", "#94A3B8",
-              "#3B82F6", "#404040", "#22C55E", "#CBD5E1", "#E2E8F0"
-            ],
+            data: chartData,
+            backgroundColor: chartColors,
             borderColor: ct.borderColor,
-            borderWidth: 2
+            borderWidth: 2,
+            hoverOffset: 8,
+            hoverBorderWidth: 3
           }]
         },
         options: {
           responsive: true,
-          cutout: "68%",
+          cutout: "70%",
           animation: {
-            duration: 900,
+            duration: 850,
             easing: "easeOutQuart",
             onComplete: () => {
               const sk = document.getElementById("chartSkeleton");
@@ -266,22 +377,48 @@
               }
             }
           },
+          onClick: (_evt, elements) => {
+            if (!hasAny || !elements.length) return;
+            const idx = elements[0].index;
+            const bucketName = labels[idx];
+            if (bucketName) {
+              window.location.href = `/contacts/?bucket=${encodeURIComponent(bucketName)}`;
+            }
+          },
           plugins: {
-            tooltip: { backgroundColor: ct.tooltipBg, padding: 10, cornerRadius: 8 },
-            legend: {
-              position: "bottom",
-              labels: { boxWidth: 10, usePointStyle: true, color: ct.textColor, font: { family: "Inter", size: 12 } }
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: ct.tooltipBg,
+              padding: 10,
+              cornerRadius: 8,
+              callbacks: {
+                label: (ctx) => {
+                  if (!hasAny) return " No suppliers yet";
+                  const count = ctx.parsed || 0;
+                  const pct = total > 0 ? ((count / total) * 100).toFixed(1) : "0.0";
+                  return ` ${ctx.label}: ${count} supplier${count === 1 ? "" : "s"} (${pct}%)`;
+                }
+              }
             }
           }
         }
       });
     }
 
+    const initialDonut = {{ donut_data | tojson if donut_data else 'null' }};
+    if (initialDonut) {
+      renderDonutChart(initialDonut);
+    }
+
     let activeController = null;
     let currentRange = "all";
+    let currentActivityRange = "month";
 
     function buildQuery() {
-      const params = new URLSearchParams({ range: currentRange });
+      const params = new URLSearchParams({
+        range: currentRange,
+        activity_range: currentActivityRange
+      });
       if (currentRange === "custom") {
         const f = document.getElementById("filterDateFrom")?.value || "";
         const t = document.getElementById("filterDateTo")?.value || "";
@@ -293,10 +430,17 @@
       return params.toString();
     }
 
-    function renderTrendChart(labels, values) {
+    function renderActivityAreaChart(activity) {
       const canvas = document.getElementById("scansTrendChart");
       const emptyEl = document.getElementById("scansTrendEmpty");
+      const totalBadge = document.getElementById("scanActivityTotalBadge");
       if (!canvas) return;
+
+      const labels = activity?.labels || [];
+      const values = activity?.values || [];
+      const totalInPeriod = activity?.total_in_period ?? values.reduce((a, b) => a + b, 0);
+      if (totalBadge) totalBadge.textContent = String(totalInPeriod);
+
       if (!labels.length) {
         canvas.classList.add("d-none");
         emptyEl?.classList.remove("d-none");
@@ -306,30 +450,51 @@
       canvas.classList.remove("d-none");
       emptyEl?.classList.add("d-none");
       const ct = chartTheme();
+      const ctx2d = canvas.getContext("2d");
+      const grad = ctx2d.createLinearGradient(0, 0, 0, 220);
+      grad.addColorStop(0, "rgba(37, 99, 235, 0.28)");
+      grad.addColorStop(1, "rgba(37, 99, 235, 0.0)");
+
       if (trendChart) trendChart.destroy();
       trendChart = new Chart(canvas, {
         type: "line",
         data: {
           labels,
           datasets: [{
-            label: "Suppliers / Cards",
+            label: "Cards Scanned",
             data: values,
             borderColor: "#2563EB",
-            backgroundColor: "rgba(37, 99, 235, 0.12)",
+            borderWidth: 2.25,
+            backgroundColor: grad,
             fill: true,
-            tension: 0.35,
-            pointRadius: 3
+            tension: 0.38,
+            pointRadius: 3,
+            pointHoverRadius: 6,
+            pointBackgroundColor: "#2563EB",
+            pointBorderColor: "#FFFFFF",
+            pointBorderWidth: 1.5
           }]
         },
         options: {
           responsive: true,
+          interaction: { mode: "index", intersect: false },
           animation: { duration: 750, easing: "easeOutQuart" },
           plugins: {
             legend: { display: false },
-            tooltip: { backgroundColor: ct.tooltipBg, padding: 10, cornerRadius: 8 }
+            tooltip: {
+              backgroundColor: ct.tooltipBg,
+              padding: 10,
+              cornerRadius: 8,
+              callbacks: {
+                label: (ctx) => {
+                  const n = ctx.parsed.y ?? 0;
+                  return ` ${n} card${n === 1 ? "" : "s"} scanned`;
+                }
+              }
+            }
           },
           scales: {
-            x: { ticks: { color: ct.textColor }, grid: { color: ct.gridColor } },
+            x: { ticks: { color: ct.textColor, maxRotation: 0, autoSkip: true }, grid: { display: false } },
             y: { beginAtZero: true, ticks: { precision: 0, color: ct.textColor }, grid: { color: ct.gridColor } }
           }
         }
@@ -401,7 +566,10 @@
         window.SmartBiz.animateCounter(document.getElementById("kpiContacts"), k.total_contacts ?? 0, { duration: 900 });
         window.SmartBiz.animateCounter(document.getElementById("kpiCategories"), k.total_categories ?? 0, { duration: 900 });
 
-        renderTrendChart(chartData.scans_trend?.labels || [], chartData.scans_trend?.values || []);
+        if (chartData.supplier_categories_6) {
+          renderDonutChart(chartData.supplier_categories_6);
+        }
+        renderActivityAreaChart(chartData.scans_activity || chartData.scans_trend || {});
         renderMaterialsChart(chartData.top_materials?.labels || [], chartData.top_materials?.values || []);
 
         const tsEl = document.getElementById("lastUpdatedLabel");
@@ -430,9 +598,16 @@
           customWrap.classList.toggle("d-none", currentRange !== "custom");
           customWrap.classList.toggle("d-flex", currentRange === "custom");
         }
-        const badge = document.getElementById("trendRangeBadge");
-        if (badge) badge.textContent = btn.textContent;
         if (currentRange !== "custom") refreshAnalytics();
+      });
+    });
+
+    document.querySelectorAll("#scanActivityFilterGroup [data-activity-range]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#scanActivityFilterGroup [data-activity-range]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentActivityRange = btn.dataset.activityRange || "month";
+        refreshAnalytics();
       });
     });
 
@@ -440,13 +615,6 @@
     document.getElementById("dashboardRefreshBtn")?.addEventListener("click", refreshAnalytics);
 
     window.addEventListener("smartbiz:themechange", () => {
-      const ct = chartTheme();
-      if (categoryChart) {
-        categoryChart.data.datasets[0].borderColor = ct.borderColor;
-        categoryChart.options.plugins.tooltip.backgroundColor = ct.tooltipBg;
-        categoryChart.options.plugins.legend.labels.color = ct.textColor;
-        categoryChart.update("none");
-      }
       refreshAnalytics();
     });
 

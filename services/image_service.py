@@ -112,6 +112,18 @@ def _resize_max_dim(img: np.ndarray, max_dim: int = 1600) -> np.ndarray:
     return cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_AREA)
 
 
+def _upscale_min_side(img: np.ndarray, min_short_side: int = 1000) -> np.ndarray:
+    """Upscale small images so the shortest side is at least min_short_side pixels."""
+    h, w = img.shape[:2]
+    shortest = min(h, w)
+    if shortest <= 0 or shortest >= min_short_side:
+        return img
+    scale = min_short_side / float(shortest)
+    new_w = max(1, int(round(w * scale)))
+    new_h = max(1, int(round(h * scale)))
+    return cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_CUBIC)
+
+
 def _order_quad_points(pts: np.ndarray) -> np.ndarray:
     """Order 4 contour points as top-left, top-right, bottom-right, bottom-left."""
     rect = np.zeros((4, 2), dtype="float32")
@@ -179,13 +191,13 @@ def _enhance_contrast_brightness(img_rgb: np.ndarray) -> np.ndarray:
     return cv2.cvtColor(merged, cv2.COLOR_LAB2RGB)
 
 
-def _deskew_gray(gray: np.ndarray) -> np.ndarray:
-    """Estimate small skew angle from foreground text and deskew if between 0.5 and 15 deg."""
+def _estimate_skew_angle(gray: np.ndarray) -> float:
+    """Estimate small skew angle from foreground text (returns 0.0 if <0.5 or >15 deg)."""
     blurred = cv2.GaussianBlur(gray, (5, 5), 0)
     _, thresh = cv2.threshold(blurred, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
     coords = np.column_stack(np.where(thresh > 0))
     if len(coords) < 100:
-        return gray
+        return 0.0
 
     rect = cv2.minAreaRect(coords)
     angle = rect[-1]
@@ -195,18 +207,29 @@ def _deskew_gray(gray: np.ndarray) -> np.ndarray:
         angle = -angle
 
     if abs(angle) < 0.5 or abs(angle) > 15.0:
-        return gray
+        return 0.0
+    return float(angle)
 
-    h, w = gray.shape[:2]
+
+def _rotate_by_angle(img: np.ndarray, angle: float) -> np.ndarray:
+    """Rotate image by a small deskew angle using cubic interpolation."""
+    if abs(angle) < 0.5:
+        return img
+    h, w = img.shape[:2]
     center = (w // 2, h // 2)
     matrix = cv2.getRotationMatrix2D(center, angle, 1.0)
     return cv2.warpAffine(
-        gray,
+        img,
         matrix,
         (w, h),
         flags=cv2.INTER_CUBIC,
         borderMode=cv2.BORDER_REPLICATE,
     )
+
+
+def _deskew_gray(gray: np.ndarray) -> np.ndarray:
+    """Estimate small skew angle from foreground text and deskew if between 0.5 and 15 deg."""
+    return _rotate_by_angle(gray, _estimate_skew_angle(gray))
 
 
 def rotate_image_90(img: np.ndarray, k: int) -> np.ndarray:
@@ -222,9 +245,20 @@ def rotate_image_90(img: np.ndarray, k: int) -> np.ndarray:
 
 
 def _sharpen_gray(gray: np.ndarray) -> np.ndarray:
-    """Apply unsharp-mask sharpening to make small card text crisper."""
-    blurred = cv2.GaussianBlur(gray, (0, 0), sigmaX=1.5)
-    return cv2.addWeighted(gray, 1.5, blurred, -0.5, 0)
+    """Apply light unsharp-mask sharpening to make small card text crisper."""
+    blurred = cv2.GaussianBlur(gray, (0, 0), sigmaX=1.2)
+    return cv2.addWeighted(gray, 1.35, blurred, -0.35, 0)
+
+
+def build_enhanced_gray(img_rgb: np.ndarray) -> np.ndarray:
+    """Produce grayscale -> CLAHE -> denoise -> light sharpen copy from an RGB array."""
+    gray = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2GRAY)
+    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+    contrasted = clahe.apply(gray)
+    denoised = cv2.fastNlMeansDenoising(
+        contrasted, None, h=8, templateWindowSize=7, searchWindowSize=21
+    )
+    return _sharpen_gray(denoised)
 
 
 def encode_image_data_url(img: np.ndarray, max_dim: int = 900) -> str:
@@ -242,30 +276,32 @@ def encode_image_data_url(img: np.ndarray, max_dim: int = 900) -> str:
     return f"data:image/jpeg;base64,{b64}"
 
 
-def preprocess_for_ocr_passes(image_bytes: bytes, max_dim: int = 1600) -> dict[str, Any]:
-    """Run EXIF rotate, resize, card-region crop, grayscale, denoise, sharpen, CLAHE, deskew, adaptive threshold.
-
-    Returns a dictionary of named image passes plus metadata for multi-pass OCR comparison.
-    """
+def preprocess_for_ocr_passes(
+    image_bytes: bytes,
+    max_dim: int = 2000,
+    min_short_side: int = 1000,
+) -> dict[str, Any]:
+    """Run EXIF rotate, upscale (<1000px short side) / cap max dim, deskew, and build enhanced copy."""
     with Image.open(io.BytesIO(image_bytes)) as pil_img:
         pil_img = ImageOps.exif_transpose(pil_img).convert("RGB")
         original_rgb = np.array(pil_img)
 
-    original_resized = _resize_max_dim(original_rgb, max_dim=max_dim)
-    warped_rgb, was_cropped = _correct_perspective(original_resized)
-    enhanced_rgb = _enhance_contrast_brightness(warped_rgb)
+    h, w = original_rgb.shape[:2]
+    if min(h, w) < min_short_side:
+        prepared_rgb = _upscale_min_side(original_rgb, min_short_side=min_short_side)
+        prepared_rgb = _resize_max_dim(prepared_rgb, max_dim=max(max_dim, 2400))
+    else:
+        prepared_rgb = _resize_max_dim(original_rgb, max_dim=max_dim)
 
-    gray = cv2.cvtColor(warped_rgb, cv2.COLOR_RGB2GRAY)
-    denoised = cv2.fastNlMeansDenoising(gray, None, h=10, templateWindowSize=7, searchWindowSize=21)
-    sharpened = _sharpen_gray(denoised)
+    gray_for_skew = cv2.cvtColor(prepared_rgb, cv2.COLOR_RGB2GRAY)
+    skew_angle = _estimate_skew_angle(gray_for_skew)
+    if abs(skew_angle) >= 0.5:
+        prepared_rgb = _rotate_by_angle(prepared_rgb, skew_angle)
 
-    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
-    enhanced_gray = clahe.apply(sharpened)
-
-    deskewed = _deskew_gray(enhanced_gray)
-
+    enhanced_rgb = _enhance_contrast_brightness(prepared_rgb)
+    deskewed_gray = build_enhanced_gray(prepared_rgb)
     adaptive = cv2.adaptiveThreshold(
-        deskewed,
+        deskewed_gray,
         255,
         cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
         cv2.THRESH_BINARY,
@@ -274,11 +310,12 @@ def preprocess_for_ocr_passes(image_bytes: bytes, max_dim: int = 1600) -> dict[s
     )
 
     return {
-        "original_rgb": original_resized,
+        "original_rgb": prepared_rgb,
         "enhanced_rgb": enhanced_rgb,
-        "deskewed_gray": deskewed,
+        "deskewed_gray": deskewed_gray,
         "adaptive_binary": adaptive,
-        "was_cropped": was_cropped,
+        "was_cropped": False,
+        "skew_angle": skew_angle,
     }
 
 

@@ -1,12 +1,14 @@
-"""Swappable OCR engine interface (PaddleOCR/EasyOCR), Indian card parser, and material matcher."""
+"""Swappable OCR provider interface, preprocessing pipeline, and 9-step Indian card parser."""
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import threading
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import cv2
@@ -15,6 +17,7 @@ from flask import current_app, has_app_context
 
 from database.db import normalize_phone
 from services.image_service import (
+    build_enhanced_gray,
     encode_image_data_url,
     preprocess_for_ocr_passes,
     rotate_image_90,
@@ -22,6 +25,19 @@ from services.image_service import (
 from services.ml_classifier import FieldClassifier
 
 logger = logging.getLogger(__name__)
+
+_CATEGORY_CONFIG_PATH = Path(__file__).resolve().parent / "material_categories.json"
+_CATEGORY_CONFIG_CACHE: dict[str, Any] | None = None
+
+
+def load_material_category_config() -> dict[str, Any]:
+    """Load material category keyword dictionary from services/material_categories.json."""
+    global _CATEGORY_CONFIG_CACHE
+    if _CATEGORY_CONFIG_CACHE is not None:
+        return _CATEGORY_CONFIG_CACHE
+    with open(_CATEGORY_CONFIG_PATH, "r", encoding="utf-8") as fh:
+        _CATEGORY_CONFIG_CACHE = json.load(fh)
+    return _CATEGORY_CONFIG_CACHE
 
 
 class OCRExtractionError(Exception):
@@ -42,11 +58,12 @@ class OCRLine:
     source: str = "front"
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialize OCR segment for debugging and inspection."""
+        """Serialize OCR line as {text, confidence, bbox, side} plus geometry."""
         return {
             "text": self.text,
             "confidence": round(float(self.confidence), 4),
             "bbox": self.bbox,
+            "side": self.source,
             "height": round(float(self.height), 1),
             "top": round(float(self.top), 1),
             "left": round(float(self.left), 1),
@@ -55,11 +72,14 @@ class OCRLine:
         }
 
 
+Line = OCRLine
+
+
 def _normalize_reading_order(lines: list[OCRLine], source: str = "front") -> list[OCRLine]:
     """Order OCR lines top-to-bottom, left-to-right using row clustering and assign reading_order."""
     if not lines:
         return []
-    sorted_by_top = sorted(lines, key=lambda l: (l.top, l.left))
+    sorted_by_top = sorted(lines, key=lambda ln: (ln.top, ln.left))
     rows: list[list[OCRLine]] = []
     for ln in sorted_by_top:
         placed = False
@@ -78,7 +98,7 @@ def _normalize_reading_order(lines: list[OCRLine], source: str = "front") -> lis
     ordered: list[OCRLine] = []
     idx = 0
     for row in rows:
-        row.sort(key=lambda l: l.left)
+        row.sort(key=lambda ln: ln.left)
         for ln in row:
             ln.reading_order = idx
             ln.source = source
@@ -87,18 +107,32 @@ def _normalize_reading_order(lines: list[OCRLine], source: str = "front") -> lis
     return ordered
 
 
-class BaseOCREngine(ABC):
-    """Abstract OCR engine interface supporting PaddleOCR and EasyOCR."""
+class OCRProvider(ABC):
+    """Abstract OCR provider interface: OCRProvider.read(image) -> list[OCRLine]."""
 
     engine_name: str = "base"
+
+    @classmethod
+    def warmup(cls) -> None:
+        """Optionally preload model/reader at app startup."""
+
+    def read(self, image: np.ndarray, side: str = "front") -> list[OCRLine]:
+        """Run OCR on an image array and return OCRLine objects with side attached."""
+        lines = self.extract_lines(image)
+        for ln in lines:
+            ln.source = side
+        return lines
 
     @abstractmethod
     def extract_lines(self, image: np.ndarray) -> list[OCRLine]:
         """Run OCR on an image array and return structured OCRLine items."""
 
 
-class PaddleOCREngine(BaseOCREngine):
-    """CPU-only lazy-loaded singleton PaddleOCR reader."""
+BaseOCREngine = OCRProvider
+
+
+class PaddleOCREngine(OCRProvider):
+    """CPU-only singleton PaddleOCR reader."""
 
     engine_name: str = "paddleocr"
     _reader: Any = None
@@ -113,6 +147,11 @@ class PaddleOCREngine(BaseOCREngine):
             return False
 
     @classmethod
+    def warmup(cls) -> None:
+        if cls.is_available():
+            cls._get_reader()
+
+    @classmethod
     def _get_reader(cls) -> Any:
         if cls._reader is not None:
             return cls._reader
@@ -123,7 +162,7 @@ class PaddleOCREngine(BaseOCREngine):
 
             from paddleocr import PaddleOCR
 
-            logger.info("Lazy-loading PaddleOCR reader (lang=en, use_gpu=False)...")
+            logger.info("Loading PaddleOCR reader (lang=en, use_gpu=False)...")
             cls._reader = PaddleOCR(
                 use_angle_cls=True,
                 lang="en",
@@ -172,7 +211,7 @@ class PaddleOCREngine(BaseOCREngine):
         return lines
 
 
-class RapidOCREngine(BaseOCREngine):
+class RapidOCREngine(OCRProvider):
     """Offline CPU-only singleton RapidOCR engine (bundled PaddleOCR ONNX models)."""
 
     engine_name: str = "rapidocr"
@@ -188,6 +227,11 @@ class RapidOCREngine(BaseOCREngine):
             return False
 
     @classmethod
+    def warmup(cls) -> None:
+        if cls.is_available():
+            cls._get_reader()
+
+    @classmethod
     def _get_reader(cls) -> Any:
         if cls._reader is not None:
             return cls._reader
@@ -198,7 +242,7 @@ class RapidOCREngine(BaseOCREngine):
 
             from rapidocr_onnxruntime import RapidOCR
 
-            logger.info("Lazy-loading RapidOCR (bundled PaddleOCR ONNX) reader...")
+            logger.info("Loading RapidOCR (bundled PaddleOCR ONNX) reader...")
             cls._reader = RapidOCR()
             logger.info("RapidOCR reader loaded successfully.")
             return cls._reader
@@ -238,12 +282,16 @@ class RapidOCREngine(BaseOCREngine):
         return lines
 
 
-class EasyOCREngine(BaseOCREngine):
-    """CPU-only lazy-loaded singleton EasyOCR reader."""
+class EasyOCREngine(OCRProvider):
+    """CPU-only singleton EasyOCR reader initialized once and reused."""
 
     engine_name: str = "easyocr"
     _reader: Any = None
     _lock = threading.Lock()
+
+    @classmethod
+    def warmup(cls) -> None:
+        cls._get_reader()
 
     @classmethod
     def _get_reader(cls) -> Any:
@@ -265,7 +313,7 @@ class EasyOCREngine(BaseOCREngine):
                 gpu = False
                 model_dir = ".ocr_models"
 
-            logger.info("Lazy-loading EasyOCR reader (languages=%s, gpu=%s)...", languages, gpu)
+            logger.info("Loading EasyOCR reader (languages=%s, gpu=%s)...", languages, gpu)
             cls._reader = easyocr.Reader(
                 languages,
                 gpu=gpu,
@@ -302,7 +350,7 @@ class EasyOCREngine(BaseOCREngine):
         return lines
 
 
-def get_ocr_engine(engine_name: str | None = None) -> BaseOCREngine:
+def get_ocr_engine(engine_name: str | None = None) -> OCRProvider:
     """Factory returning PaddleOCR, RapidOCR (bundled PaddleOCR ONNX), or EasyOCR."""
     default_engine = (
         current_app.config.get("OCR_ENGINE", "auto") if has_app_context() else "auto"
@@ -331,14 +379,15 @@ WEBSITE_RE = re.compile(
     r"(?:https?://)?(?:www\.)?[a-zA-Z0-9\-]+(?:\.[a-zA-Z0-9\-]+)+\b(?:/[^\s,;]*)?",
     re.IGNORECASE,
 )
-GSTIN_RE = re.compile(r"\b([0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1})\b")
-GSTIN_CANDIDATE_RE = re.compile(r"\b([0-9]{2}[A-Z0-9]{12,14})\b")
+GSTIN_RE = re.compile(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")
+GSTIN_SEARCH_RE = re.compile(r"\b([0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z])\b")
+GSTIN_CANDIDATE_RE = re.compile(r"\b([0-9OISBL]{2}[A-Z0158]{5}[0-9OISBL]{4}[A-Z0158][1-9A-Z][Z2][0-9A-Z])\b")
 PIN_RE = re.compile(r"(?<!\d)([1-9][0-9]{5})(?!\d)")
 INDIAN_MOBILE_RE = re.compile(
     r"(?<!\d)(?:\+?91[\s\-.]?|0)?([6-9]\d{4}[\s\-.]?\d{5})(?!\d)"
 )
 LANDLINE_RE = re.compile(
-    r"(?<!\d)(?:\+?91[\s\-.]?)?(\(?0\d{2,4}\)?[\s\-.]?\d{3,4}[\s\-.]?\d{4})(?!\d)"
+    r"(?<!\d)(?:\+?91[\s\-.]?)?(\(?0?\d{2,4}\)?[\s\-.]?\d{3,4}[\s\-.]?\d{4})(?!\d)"
 )
 INTL_PHONE_RE = re.compile(
     r"(?<!\w)(\+(?!91\b)\d{1,3}[\s\-.]?\(?\d{1,4}\)?(?:[\s\-.]?\d{2,5}){2,4})(?!\d)"
@@ -349,11 +398,19 @@ DISTRICT_RE = re.compile(
     re.IGNORECASE,
 )
 LABEL_PREFIX_RE = re.compile(
-    r"^(?:company(?:\s+name)?|address|addr|office|works|email|e-mail|mail|gstin(?:/uin)?|gst|uin|state|district|dist|city|pin(?:\s*code)?|pincode|mobile|mob|phone|ph|tel|cell|web|website|material\s*supplier|products?|business\s*type)\s*[:\-]\s*",
+    r"^(?:company(?:\s+name)?|address|addr|location|office|works|email|e-mail|mail|gstin(?:/uin)?|gst|uin|state|district|dist|city|pin(?:\s*code)?|pincode|mobile|mob|phone|ph|tel|cell|web|website|material\s*supplier|products?|business\s*type)\s*[:\-]\s*",
+    re.IGNORECASE,
+)
+STANDALONE_FIELD_LABEL_RE = re.compile(
+    r"^(?:company(?:\s+name)?|address|addr|location|office|works|email|e-mail|mail|gstin(?:/uin)?|gst|uin|state|district|dist|city|pin(?:\s*code)?|pincode|mobile|mob|phone|ph|tel|fax|cell|web|website|contact(?:\s+us)?)\s*[:\-]?$",
+    re.IGNORECASE,
+)
+STANDALONE_ADDRESS_LABEL_RE = re.compile(
+    r"^(?:address|addr|location|office|works)\s*[:\-]?$",
     re.IGNORECASE,
 )
 PHONE_LABEL_RE = re.compile(
-    r"\b(?:mob(?:ile)?|phone|ph|tel|cell|call|contact|m|t)\s*[:.\-]?\s*([+\d\(\)][+\d\s\-().]{6,20}\d)",
+    r"\b(?:mob(?:ile)?|phone|ph|tel|cell|call|contact|m|t|o)\s*[:.\-]?\s*([+\d\(\)][+\d\s\-().]{5,22}\d)",
     re.IGNORECASE,
 )
 
@@ -362,11 +419,24 @@ SLOGAN_PHRASES: tuple[str, ...] = (
     "your trust", "best service", "best price", "fresh quality", "healthy life",
     "fresh vegetables", "fresh fruits", "we serve", "committed to", "delivering excellence",
     "fresh every day", "quality is our", "customer satisfaction", "all kinds of",
-    "deals in", "we deal in", "suppliers of", "wholesale & retail", "wholesale and retail",
     "open all days", "home delivery", "follow us", "like us", "scan qr",
 )
 
+DEALERS_PREFIX_RE = re.compile(
+    r"^(?:we\s+deal\s+in|deals\s+in|dealing\s+in|spl\.?\s+in|speciali[sz]ed\s+in|suppliers?\s+of|manufacturers?\s+of|dealers?\s+in|distributors?\s+of|products?\s*[:\-]|services?\s*[:\-])\s*[:\-]?\s*",
+    re.IGNORECASE,
+)
+
+NON_PERSON_WORDS: set[str] = {
+    "spl", "spec", "deals", "dealing", "regd", "branch", "office", "head",
+    "unit", "department", "dept", "division", "laboratory", "lab", "research",
+    "wholesale", "retail", "fax", "tel", "mob", "phone", "email", "web",
+    "gst", "gstin", "uin", "pin", "india", "ltd", "pvt", "llc", "inc", "llp",
+}
+
 _GST_CHARSET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+VALID_GST_STATE_CODES: set[str] = {f"{i:02d}" for i in range(1, 39)} | {"97", "99"}
+PAN_STRUCTURE_RE = re.compile(r"^[A-Z]{5}[0-9]{4}[A-Z]$")
 
 INDIAN_STATES: dict[str, str] = {
     "andhra pradesh": "Andhra Pradesh",
@@ -441,8 +511,15 @@ MAJOR_INDIAN_CITIES: set[str] = {
     "jodhpur", "madurai", "raipur", "kota", "chandigarh", "guwahati", "solapur",
     "hubli", "dharwad", "tiruchirappalli", "trichy", "salem", "tiruppur", "erode",
     "vellore", "arakkonam", "ranipet", "hosur", "kochi", "cochin", "thiruvananthapuram",
-    "kozhikode", "mysuru", "mysore", "mangaluru", "mangalore", "noida", "gurugram",
-    "gurgaon", "bhubaneswar", "dehradun",
+    "kozhikode", "mysuru", "mysore", "mangaluru", "mangalore", "noida", "greater noida",
+    "gurugram", "gurgaon", "bhubaneswar", "dehradun", "vapi", "ankleshwar", "bhiwandi",
+    "sriperumbudur", "oragadam", "ambattur", "guindy", "tiruvallur", "kanchipuram",
+    "chengalpattu", "kolhapur", "satara", "sangli", "jamshedpur", "durgapur", "haldia",
+    "bhilai", "cuttack", "rourkela", "guntur", "tirupati", "warangal", "udaipur",
+    "jalandhar", "mohali", "patiala", "panipat", "sonipat", "karnal", "rohtak",
+    "hisar", "ambala", "baddi", "haridwar", "rudrapur", "aligarh", "bareilly",
+    "moradabad", "gorakhpur", "thrissur", "kollam", "palakkad", "kannur",
+    "bhavnagar", "jamnagar", "gandhinagar", "bharuch", "valsad", "navsari", "morbi",
 }
 
 DESIGNATION_KEYWORDS: tuple[str, ...] = (
@@ -451,30 +528,30 @@ DESIGNATION_KEYWORDS: tuple[str, ...] = (
     "vp", "general manager", "manager", "assistant manager", "head", "lead",
     "executive", "officer", "engineer", "architect", "consultant", "advocate",
     "chartered accountant", "doctor", "coordinator", "supervisor", "specialist",
-    "representative", "dealer", "distributor", "sales",
+    "representative", "sales executive", "sales manager", "sales",
 )
 
 COMPANY_SUFFIXES: tuple[str, ...] = (
     "pvt ltd", "pvt. ltd.", "private limited", "ltd", "limited", "llp", "inc", "llc",
     "enterprises", "enterprise", "traders", "trading", "industries", "industrial",
     "solutions", "technologies", "technology", "tech", "systems", "services",
-    "associates", "corporation", "corp", "co.", "agency", "agencies", "exports", "imports",
-    "impex", "pharma", "pharmaceuticals", "builders", "infra", "infrastructure",
-    "group", "studio", "works", "india", "international", "logistics", "engineering",
-    "engineers", "automation", "controls", "machinery", "equipments", "equipment",
-    "suppliers", "distributors", "hardware", "electricals", "electronics",
+    "associates", "corporation", "corp", "& co", "co.", "agency", "agencies",
+    "exports", "imports", "impex", "pharma", "pharmaceuticals", "builders", "infra",
+    "infrastructure", "group", "studio", "works", "india", "international", "logistics",
+    "engineering", "engineers", "automation", "controls", "machinery", "equipments",
+    "equipment", "suppliers", "distributors", "hardware", "electricals", "electronics",
     "hydraulics", "pneumatics", "bearings", "steels", "metals", "polymers",
     "plastics", "chemicals", "packaging", "components", "spares",
-    "farm fresh", "farms", "foods", "agro", "mart", "emporium", "stores",
+    "farm fresh", "farms", "foods", "agro", "mart", "emporium", "stores", "digitals",
 )
 
 ADDRESS_KEYWORDS: tuple[str, ...] = (
-    "road", "rd", "street", "st", "nagar", "colony", "plot", "floor", "flr",
-    "block", "sector", "phase", "cross", "main", "layout", "complex", "tower",
-    "plaza", "building", "bldg", "marg", "chowk", "area", "estate", "midc",
-    "gidc", "opp", "near", "behind", "pin", "lane", "avenue", "arcade", "park",
-    "village", "post", "taluk", "no.", "door", "feet", "industrial", "circle",
-    "square", "highway", "bypass",
+    "road", "rd", "street", "st", "salai", "marg", "nagar", "colony", "plot", "floor",
+    "flr", "block", "sector", "phase", "cross", "main", "main road", "layout", "complex",
+    "tower", "plaza", "building", "bldg", "chowk", "area", "estate", "industrial estate",
+    "midc", "gidc", "opp", "near", "behind", "pin", "lane", "avenue", "arcade", "park",
+    "village", "post", "taluk", "no.", "door", "door no", "feet", "industrial area",
+    "circle", "square", "highway", "bypass",
 )
 
 BUSINESS_TYPE_PATTERNS: tuple[tuple[str, str], ...] = (
@@ -528,13 +605,28 @@ MATERIAL_SYNONYMS: dict[str, tuple[str, ...]] = {
 }
 
 
-VALID_GST_STATE_CODES: set[str] = {f"{i:02d}" for i in range(1, 39)} | {"97", "99"}
-PAN_STRUCTURE_RE = re.compile(r"^[A-Z]{5}[0-9]{4}[A-Z]$")
+def repair_gstin_ocr_confusions(raw: str) -> str:
+    """Correct position-specific OCR confusions (O<->0, I<->1, S<->5, B<->8) in 15-char GSTIN."""
+    code = re.sub(r"[\s\-]+", "", (raw or "").strip().upper())
+    if len(code) != 15:
+        return code
+
+    to_digit = {"O": "0", "Q": "0", "D": "0", "I": "1", "L": "1", "S": "5", "B": "8"}
+    to_alpha = {"0": "O", "1": "I", "5": "S", "8": "B"}
+
+    chars = list(code)
+    for pos in (0, 1, 7, 8, 9, 10):
+        chars[pos] = to_digit.get(chars[pos], chars[pos])
+    for pos in (2, 3, 4, 5, 6, 11):
+        chars[pos] = to_alpha.get(chars[pos], chars[pos])
+    if chars[13] == "2":
+        chars[13] = "Z"
+    return "".join(chars)
 
 
 def validate_gstin_detailed(gstin: str) -> dict[str, Any]:
     """Validate 15-char GSTIN: state code, PAN structure, entity/Z, and mod-36 checksum."""
-    code = re.sub(r"[\s\-]+", "", (gstin or "").strip().upper())
+    code = repair_gstin_ocr_confusions(gstin)
     if len(code) != 15:
         return {
             "code": code,
@@ -637,6 +729,11 @@ def _strip_label_prefix(text: str) -> str:
     return LABEL_PREFIX_RE.sub("", text.strip()).strip()
 
 
+def _split_camel_tokens(text: str) -> str:
+    """Insert spaces at CamelCase boundaries for matching spaceless OCR tokens."""
+    return re.sub(r"([a-z])([A-Z])", r"\1 \2", text)
+
+
 def _classify_category(full_text: str) -> tuple[str, float]:
     """Classify business category slug using keyword matching; return empty if none matched."""
     lower = full_text.lower()
@@ -651,6 +748,72 @@ def _classify_category(full_text: str) -> tuple[str, float]:
         return "", 0.0
     confidence = min(0.92, 0.60 + 0.12 * best_hits)
     return best_slug, round(confidence, 2)
+
+
+def map_item_to_category(item_text: str) -> tuple[str, str, str]:
+    """Map a product/material phrase to (category, subcategory, evidence_keyword) from JSON config.
+
+    Returns ("", "", "") when no keyword matches.
+    """
+    cfg = load_material_category_config()
+    lower = item_text.lower()
+    best_cat = ""
+    best_sub = ""
+    best_kw = ""
+    best_kw_len = 0
+
+    for cat_name, spec in cfg.get("categories", {}).items():
+        for kw in spec.get("keywords", []):
+            if re.search(rf"\b{re.escape(kw.lower())}\b", lower):
+                if len(kw) > best_kw_len:
+                    best_cat = cat_name
+                    best_kw = kw
+                    best_kw_len = len(kw)
+                    best_sub = ""
+                    for sub_name, sub_kws in spec.get("subcategories", {}).items():
+                        if any(
+                            re.search(rf"\b{re.escape(sk.lower())}\b", lower)
+                            for sk in sub_kws
+                        ):
+                            best_sub = sub_name
+                            break
+
+    return best_cat, best_sub, best_kw
+
+
+def _infer_item_type(item_text: str) -> str:
+    """Classify item as product, material, equipment, or service."""
+    lower = item_text.lower()
+    if any(
+        re.search(rf"\b{kw}\b", lower)
+        for kw in (
+            "service", "services", "repair", "repairs", "maintenance",
+            "installation", "calibration", "fabrication", "machining",
+            "consulting", "rewinding", "job work",
+        )
+    ):
+        return "service"
+    if any(
+        re.search(rf"\b{kw}\b", lower)
+        for kw in (
+            "machine", "machines", "motor", "motors", "pump", "pumps",
+            "valve", "valves", "compressor", "welder", "gearbox", "gearboxes",
+            "panel", "panels", "transformer", "sensor", "sensors", "plc",
+            "drive", "drives", "blower", "fan", "fans", "equipment", "equipments",
+        )
+    ):
+        return "equipment"
+    if any(
+        re.search(rf"\b{kw}\b", lower)
+        for kw in (
+            "o-ring", "oring", "seal", "seals", "gasket", "gaskets",
+            "cable", "cables", "wire", "wires", "steel", "metal", "oil",
+            "grease", "lubricant", "chemical", "chemicals", "bearing", "bearings",
+            "pipe", "pipes", "bolt", "bolts", "nut", "nuts", "material", "materials",
+        )
+    ):
+        return "material"
+    return "product"
 
 
 def suggest_materials(
@@ -683,6 +846,7 @@ def suggest_materials(
 
             extra_names = [row[0] for row in db.session.query(Material.name).all()]
         except Exception:
+            logger.exception("Failed querying Material names during suggestion lookup")
             extra_names = []
 
     for mat_name in extra_names:
@@ -719,18 +883,63 @@ def _strip_honorific(txt: str) -> str:
     return HONORIFIC_RE.sub("", txt.strip()).strip()
 
 
+def _has_company_suffix(lower: str) -> bool:
+    # A comma-separated product list like "Industrial Motors, Pumps & Bearings" is not a company name
+    if "," in lower and not any(
+        re.search(rf"\b{re.escape(sfx)}\b", lower)
+        for sfx in ("pvt ltd", "pvt. ltd.", "private limited", "ltd", "limited", "llp", "inc", "llc", "co.")
+    ):
+        return False
+    if any(re.search(rf"\b{re.escape(sfx)}\b", lower) for sfx in COMPANY_SUFFIXES):
+        return True
+    compact = re.sub(r"[^a-z]", "", lower)
+    return any(
+        sfx in compact
+        for sfx in (
+            "pvtltd", "privatelimited", "engineering", "solutions", "enterprises",
+            "industries", "traders", "technologies", "automation", "hydraulics",
+            "electricals", "electronics", "farmfresh", "corporation", "machinery",
+            "equipments", "distributors", "logistics", "associates", "packaging",
+        )
+    )
+
+
+def _has_product_keyword(lower: str) -> bool:
+    spaced = _split_camel_tokens(lower).lower()
+    if any(
+        re.search(rf"\b{re.escape(syn)}\b", spaced)
+        for syns in MATERIAL_SYNONYMS.values()
+        for syn in syns
+    ):
+        return True
+    cat, _, _ = map_item_to_category(spaced)
+    if cat:
+        return True
+    compact = re.sub(r"[^a-z]", "", lower)
+    return any(
+        len(kw) >= 6 and kw in compact
+        for kw in (
+            "vegetables", "fruits", "motors", "pumps", "bearings",
+            "gearbox", "hydraulics", "pneumatics", "welding", "sensors",
+            "switchgear", "cables", "gaskets",
+        )
+    )
+
+
 def _is_person_name_candidate(txt: str) -> bool:
-    """Check if a line looks like a 2-4 word human name (Title Case, ALL CAPS, or initials)."""
+    """Check if a line looks like a 2-4 word human name (initials allowed, no suffixes/products)."""
     clean = _strip_honorific(_strip_label_prefix(txt))
-    lower = clean.lower()
+    spaced = _split_camel_tokens(clean)
+    lower = spaced.lower()
     words = clean.split()
+    spaced_words = spaced.split()
     if not (2 <= len(words) <= 4):
         return False
     if _is_slogan_or_promo(clean):
         return False
-    if re.search(r"\d", clean) or EMAIL_RE.search(clean):
+    if re.search(r"\d", clean) or EMAIL_RE.search(clean) or "@" in clean:
         return False
-    if any(re.search(rf"\b{re.escape(sfx)}\b", lower) for sfx in COMPANY_SUFFIXES):
+    if _has_company_suffix(lower):
         return False
     if any(re.search(rf"\b{re.escape(kw)}\b", lower) for kw in ADDRESS_KEYWORDS):
         return False
@@ -740,11 +949,12 @@ def _is_person_name_candidate(txt: str) -> bool:
         return False
     if any(re.search(rf"\b{re.escape(c)}\b", lower) for c in MAJOR_INDIAN_CITIES):
         return False
-    if any(
-        re.search(rf"\b{re.escape(syn)}\b", lower)
-        for syns in MATERIAL_SYNONYMS.values()
-        for syn in syns
-    ):
+    if any(w.strip(".,").lower() in NON_PERSON_WORDS for w in spaced_words):
+        return False
+    if _has_product_keyword(lower):
+        return False
+    # Reject lines with non-name punctuation like / or , or :
+    if re.search(r"[/,:;|]", clean):
         return False
     alpha_words = [w for w in words if any(ch.isalpha() for ch in w)]
     if len(alpha_words) < 2:
@@ -761,11 +971,41 @@ _VALIDATION_RANK: dict[str, int] = {
 }
 
 
+def _strip_span(text: str, pattern: re.Pattern[str] | str) -> str:
+    """Remove matched token and tidy up leftover separator/label artifacts."""
+    if isinstance(pattern, str):
+        updated = text.replace(pattern, " ")
+    else:
+        updated = pattern.sub(" ", text)
+    updated = re.sub(r"\s{2,}", " ", updated).strip(" \t,;|·•-:/")
+    return updated
+
+
+def _has_meaningful_text(text: str) -> bool:
+    return len(re.sub(r"[^A-Za-z0-9]", "", text or "")) >= 2
+
+
 def extract_fields_from_lines(lines: list[OCRLine], side: str = "front") -> dict[str, Any]:
-    """Extract structured supplier fields, OCR/ML/extraction confidences, and validation status."""
+    """Classify OCR lines in 9 strict pool-removal steps, preserving per-field confidence and sources."""
     raw_text = "\n".join(line.text for line in lines)
     fields: dict[str, dict[str, Any]] = {}
     ml_preds = FieldClassifier.get_instance().predict_lines(lines)
+
+    # Mutable line pool: each entry tracks remaining unclassified text and consumed flag
+    pool: list[dict[str, Any]] = [
+        {
+            "idx": idx,
+            "line": ln,
+            "remaining": ln.text.strip(),
+            "consumed": False,
+        }
+        for idx, ln in enumerate(lines)
+    ]
+
+    def _consume(item: dict[str, Any], force: bool = True) -> None:
+        if force or not _has_meaningful_text(item["remaining"]):
+            item["consumed"] = True
+            item["remaining"] = ""
 
     def _ml_for(idx: int | None, target_label: str | None = None) -> tuple[float, str]:
         if idx is None or not (0 <= idx < len(ml_preds)):
@@ -795,7 +1035,10 @@ def extract_fields_from_lines(lines: list[OCRLine], side: str = "front") -> dict
         ocr_c = round(max(0.0, min(1.0, float(ocr_conf))), 2)
         ext_c = round(max(0.0, min(1.0, float(ext_conf if ext_conf is not None else ocr_c))), 2)
         ml_c = round(max(0.0, min(1.0, float(ml_conf))), 2)
-        combined = round(min(ocr_c, ext_c) if validation_status != "invalid" else min(ocr_c, 0.55), 2)
+        if validation_status == "invalid":
+            combined = round(min(ocr_c, 0.45), 2)
+        else:
+            combined = round(min(ocr_c, ext_c), 2)
         new_rank = _VALIDATION_RANK.get(validation_status, 0)
         existing = fields.get(name)
         if existing is not None:
@@ -816,32 +1059,63 @@ def extract_fields_from_lines(lines: list[OCRLine], side: str = "front") -> dict
             "source": side,
         }
 
-    # 1. Email & Website (strictly separated)
+    # -----------------------------------------------------------------------
+    # 1. Email & Website (strip matched spans; remove line if nothing left)
+    # -----------------------------------------------------------------------
+    extracted_emails: list[dict[str, Any]] = []
+    seen_emails: set[str] = set()
     email_domains: set[str] = set()
-    for line in lines:
-        for match in EMAIL_RE.finditer(line.text):
+
+    for item in pool:
+        line = item["line"]
+        text = item["remaining"]
+        for match in EMAIL_RE.finditer(text):
             email_val = match.group(0).lower()
             is_valid, reason = validate_email(email_val)
             email_domains.add(email_val.split("@", 1)[1])
+            if email_val not in seen_emails:
+                seen_emails.add(email_val)
+                extracted_emails.append(
+                    {
+                        "email": email_val,
+                        "is_primary": len(extracted_emails) == 0,
+                        "source": side,
+                        "confidence": round(min(line.confidence, 0.96 if is_valid else 0.45), 2),
+                        "validation_status": "valid" if is_valid else "invalid",
+                    }
+                )
             _set_field(
                 "email",
                 email_val,
                 line.confidence,
-                ext_conf=0.96 if is_valid else 0.50,
+                ext_conf=0.96 if is_valid else 0.45,
                 validation_status="valid" if is_valid else "invalid",
                 validation_reason=reason,
             )
+            item["remaining"] = _strip_span(item["remaining"], match.group(0))
+        if item["remaining"] != text:
+            item["remaining"] = re.sub(
+                r"^(?:e-?mail|mail)\s*[:\-]?\s*", "", item["remaining"], flags=re.IGNORECASE
+            ).strip()
+            if not _has_meaningful_text(item["remaining"]) or STANDALONE_FIELD_LABEL_RE.match(item["remaining"]):
+                _consume(item)
 
     valid_tlds = {
         "com", "in", "org", "net", "co", "io", "biz", "info", "edu", "gov",
         "ai", "tech", "online", "shop", "store", "me", "us", "uk", "de",
     }
-    for line in lines:
-        line_no_email = EMAIL_RE.sub(" ", line.text)
+    for item in pool:
+        if item["consumed"]:
+            continue
+        line = item["line"]
+        line_no_email = EMAIL_RE.sub(" ", item["remaining"])
         line_no_email = re.sub(r"\bwww\s+", "www.", line_no_email, flags=re.IGNORECASE)
         line_no_email = re.sub(r"\s*\.\s*", ".", line_no_email)
+        matched_web = False
         for match in WEBSITE_RE.finditer(line_no_email):
             raw_match = match.group(0)
+            if "@" in raw_match:
+                continue
             candidate = _clean_website(raw_match)
             if "." not in candidate or len(candidate) < 4:
                 continue
@@ -859,16 +1133,39 @@ def extract_fields_from_lines(lines: list[OCRLine], side: str = "front") -> dict
                 "website",
                 candidate,
                 line.confidence,
-                ext_conf=0.92 if (has_web_prefix and is_valid) else (0.82 if is_valid else 0.45),
+                ext_conf=0.92 if (has_web_prefix and is_valid) else (0.85 if is_valid else 0.45),
                 validation_status="valid" if is_valid else "invalid",
                 validation_reason=reason,
             )
+            matched_web = True
+            item["remaining"] = _strip_span(item["remaining"], raw_match)
+        if matched_web:
+            # Collapse dot-spaces before stripping so "www. zenithpolymers .com" is removed cleanly
+            collapsed = re.sub(r"\bwww\s+", "www.", item["remaining"], flags=re.IGNORECASE)
+            collapsed = re.sub(r"\s*\.\s*", ".", collapsed)
+            for m_w in WEBSITE_RE.finditer(re.sub(r"\b[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}\b", " ", collapsed)):
+                if "@" not in m_w.group(0):
+                    collapsed = collapsed.replace(m_w.group(0), " ")
+            collapsed = re.sub(
+                r"^(?:web(?:site)?|www)\s*[:.\-]?\s*", "", collapsed, flags=re.IGNORECASE
+            ).strip(" \t,;|·•-:/")
+            item["remaining"] = collapsed
+            if not _has_meaningful_text(item["remaining"]) or STANDALONE_FIELD_LABEL_RE.match(item["remaining"]):
+                _consume(item)
 
-    # 2. GSTIN (official 15-char structure, state code, PAN structure, entity, mod-36 checksum)
+    # -----------------------------------------------------------------------
+    # 2. GSTIN (positional OCR confusion repair + state code check)
+    # -----------------------------------------------------------------------
     found_gstins: set[str] = set()
-    for line in lines:
-        upper_no_space = re.sub(r"\s+", "", line.text.upper())
-        for match in GSTIN_RE.finditer(upper_no_space):
+    for item in pool:
+        if item["consumed"]:
+            continue
+        line = item["line"]
+        upper_no_space = re.sub(r"\s+", "", item["remaining"].upper())
+        has_gst_label = bool(re.search(r"\b(?:gst|gstin|uin)\b", item["remaining"], re.IGNORECASE))
+        matched_gst = False
+
+        for match in GSTIN_SEARCH_RE.finditer(upper_no_space):
             gst_val = match.group(1)
             found_gstins.add(gst_val)
             gst_check = validate_gstin_detailed(gst_val)
@@ -876,107 +1173,180 @@ def extract_fields_from_lines(lines: list[OCRLine], side: str = "front") -> dict
                 "gst_number",
                 gst_val,
                 line.confidence,
-                ext_conf=0.96 if gst_check["is_valid"] else 0.55,
+                ext_conf=0.96 if gst_check["is_valid"] else 0.45,
                 validation_status=gst_check["status"],
                 validation_reason=gst_check["reason"],
             )
-        if "gst_number" not in fields:
-            has_gst_label = bool(re.search(r"\b(?:gst|gstin|uin)\b", line.text, re.IGNORECASE))
+            matched_gst = True
+
+        if not matched_gst:
             for cand_match in GSTIN_CANDIDATE_RE.finditer(upper_no_space):
-                cand_gst = cand_match.group(1)
-                if not has_gst_label and len(cand_gst) != 15:
+                raw_cand = cand_match.group(1)
+                repaired = repair_gstin_ocr_confusions(raw_cand)
+                if len(repaired) != 15:
                     continue
-                if len(cand_gst) >= 14:
-                    found_gstins.add(cand_gst)
-                    gst_check = validate_gstin_detailed(cand_gst)
+                if not has_gst_label and not GSTIN_RE.fullmatch(repaired):
+                    continue
+                gst_check = validate_gstin_detailed(repaired)
+                format_ok = bool(
+                    GSTIN_RE.fullmatch(repaired) and gst_check["valid_state_code"]
+                )
+                if format_ok or has_gst_label:
+                    found_gstins.add(repaired)
                     _set_field(
                         "gst_number",
-                        cand_gst,
+                        repaired,
                         line.confidence,
-                        ext_conf=0.45,
-                        validation_status="invalid",
-                        validation_reason=gst_check["reason"] or "Invalid GSTIN format/checksum.",
+                        ext_conf=0.92 if gst_check["is_valid"] else (0.76 if format_ok else 0.45),
+                        validation_status=(
+                            "valid"
+                            if gst_check["is_valid"]
+                            else ("uncertain" if format_ok else "invalid")
+                        ),
+                        validation_reason=gst_check["reason"] or "Repaired OCR GSTIN characters.",
                     )
+                    matched_gst = True
                     break
 
-    # 3. Phones: Indian Mobile, International, Landline/STD, and labeled candidates
-    mobiles: list[dict[str, Any]] = []
-    landlines: list[dict[str, Any]] = []
+        if matched_gst:
+            item["remaining"] = re.sub(
+                r"(?:gstin(?:/uin)?|gst|uin)\s*[:\-]?\s*[0-9A-Z\s\-]{12,20}",
+                " ",
+                item["remaining"],
+                flags=re.IGNORECASE,
+            ).strip()
+            if not _has_meaningful_text(item["remaining"]) or STANDALONE_FIELD_LABEL_RE.match(item["remaining"]):
+                _consume(item)
+
+    # -----------------------------------------------------------------------
+    # 3. Phones (strip labels, split multiple numbers per line, remove from pool)
+    # -----------------------------------------------------------------------
+    all_phones: list[dict[str, Any]] = []
     seen_phone_norms: set[str] = set()
+    phone_label_strip_re = re.compile(
+        r"\b(?:mob(?:ile)?|phone|ph|tel|cell|call|contact|whatsapp|wa|fax)\s*[:.\-]?\s*|\b[mto]\s*[:.\-]\s*",
+        re.IGNORECASE,
+    )
 
-    def _sanitized_for_phone(text: str) -> str:
-        s = text
+    for item in pool:
+        if item["consumed"]:
+            continue
+        line = item["line"]
+        sanitized = item["remaining"]
         for gst in found_gstins:
-            s = re.sub(re.escape(gst), " ", s, flags=re.IGNORECASE)
-        return s
+            sanitized = re.sub(re.escape(gst), " ", sanitized, flags=re.IGNORECASE)
 
-    for line in lines:
-        sanitized = _sanitized_for_phone(line.text)
-        # 3a. Indian mobile numbers (+91 / 0 / 10-digit)
+        matched_spans: list[str] = []
+
+        # 3a. Indian mobile numbers (+91 / 0 / 10-digit starting 6-9)
         for match in INDIAN_MOBILE_RE.finditer(sanitized):
-            full_printed = _strip_label_prefix(match.group(0)).strip()
+            full_printed = phone_label_strip_re.sub("", match.group(0)).strip(" :.-")
             norm = normalize_phone(match.group(1))
-            if norm and len(norm) == 10 and norm not in seen_phone_norms:
+            if norm and len(norm) == 10 and norm[0] in "6789" and norm not in seen_phone_norms:
                 seen_phone_norms.add(norm)
-                mobiles.append(
+                seen_phone_norms.add(re.sub(r"\D", "", full_printed))
+                all_phones.append(
                     {
-                        "value": full_printed,
-                        "norm": norm,
+                        "raw": full_printed,
+                        "normalized": norm,
+                        "type": "mobile",
+                        "source": side,
                         "ocr_confidence": line.confidence,
                         "ext_confidence": 0.94,
                         "validation_status": "valid",
                         "validation_reason": "",
                     }
                 )
+            matched_spans.append(match.group(0))
+
         # 3b. International numbers (+<country> ...)
         for match in INTL_PHONE_RE.finditer(sanitized):
             full_printed = match.group(1).strip()
             digits_only = re.sub(r"\D", "", full_printed)
-            if 7 <= len(digits_only) <= 15 and digits_only not in seen_phone_norms:
+            norm = normalize_phone(full_printed) or digits_only
+            if (
+                7 <= len(digits_only) <= 15
+                and digits_only not in seen_phone_norms
+                and norm not in seen_phone_norms
+            ):
                 seen_phone_norms.add(digits_only)
-                mobiles.append(
+                seen_phone_norms.add(norm)
+                all_phones.append(
                     {
-                        "value": full_printed,
-                        "norm": digits_only,
+                        "raw": full_printed,
+                        "normalized": norm,
+                        "type": "mobile",
+                        "source": side,
                         "ocr_confidence": line.confidence,
                         "ext_confidence": 0.88,
                         "validation_status": "valid",
                         "validation_reason": "International format",
                     }
                 )
-        # 3c. Landlines & STD codes
+            matched_spans.append(match.group(0))
+
+        # 3c. Landlines & STD / parenthesized area code (e.g. 022-24567890, (650)853-3000)
         for match in LANDLINE_RE.finditer(sanitized):
             raw_landline = match.group(1).strip()
             digits_only = re.sub(r"\D", "", raw_landline)
-            if 8 <= len(digits_only) <= 12 and digits_only not in seen_phone_norms:
+            norm = normalize_phone(raw_landline) or digits_only
+            if any(
+                digits_only == p["normalized"]
+                or norm == p["normalized"]
+                or digits_only.endswith(p["normalized"])
+                for p in all_phones
+                if p["normalized"]
+            ):
+                matched_spans.append(match.group(0))
+                continue
+            if (
+                8 <= len(digits_only) <= 12
+                and digits_only not in seen_phone_norms
+                and norm not in seen_phone_norms
+            ):
                 seen_phone_norms.add(digits_only)
-                landlines.append(
+                seen_phone_norms.add(norm)
+                all_phones.append(
                     {
-                        "value": raw_landline,
-                        "norm": digits_only,
+                        "raw": raw_landline,
+                        "normalized": norm,
+                        "type": "landline",
+                        "source": side,
                         "ocr_confidence": line.confidence,
                         "ext_confidence": 0.88,
                         "validation_status": "valid",
                         "validation_reason": "",
                     }
                 )
-        # 3c-2. Hyphenated phone numbers (e.g., 123-456-7890 / +123-456-7890)
+            matched_spans.append(match.group(0))
+
+        # 3c-2. Hyphenated numbers (e.g., +123-456-7890)
         for match in HYPHEN_PHONE_RE.finditer(sanitized):
             raw_hyph = match.group(1).strip()
             digits_only = re.sub(r"\D", "", raw_hyph)
-            if 10 <= len(digits_only) <= 13 and digits_only not in seen_phone_norms:
+            norm = normalize_phone(raw_hyph) or digits_only
+            if (
+                10 <= len(digits_only) <= 13
+                and digits_only not in seen_phone_norms
+                and norm not in seen_phone_norms
+            ):
                 seen_phone_norms.add(digits_only)
-                mobiles.append(
+                seen_phone_norms.add(norm)
+                all_phones.append(
                     {
-                        "value": raw_hyph,
-                        "norm": digits_only,
+                        "raw": raw_hyph,
+                        "normalized": norm,
+                        "type": "mobile",
+                        "source": side,
                         "ocr_confidence": line.confidence,
                         "ext_confidence": 0.86,
                         "validation_status": "valid",
                         "validation_reason": "Hyphenated format",
                     }
                 )
-        # 3d. Labeled phone fallback (preserve invalid/partial candidates for manual review)
+            matched_spans.append(match.group(0))
+
+        # 3d. Labeled phone fallback (invalid/short candidates kept for manual review)
         for match in PHONE_LABEL_RE.finditer(sanitized):
             cand_raw = match.group(1).strip()
             digits_only = re.sub(r"\D", "", cand_raw)
@@ -984,22 +1354,38 @@ def extract_fields_from_lines(lines: list[OCRLine], side: str = "front") -> dict
             if digits_only and digits_only not in seen_phone_norms and norm10 not in seen_phone_norms:
                 if len(digits_only) < 7 or len(digits_only) > 15:
                     seen_phone_norms.add(digits_only)
-                    mobiles.append(
+                    all_phones.append(
                         {
-                            "value": cand_raw,
-                            "norm": digits_only,
+                            "raw": cand_raw,
+                            "normalized": digits_only,
+                            "type": "mobile",
+                            "source": side,
                             "ocr_confidence": line.confidence,
                             "ext_confidence": 0.45,
                             "validation_status": "invalid",
                             "validation_reason": f"Unusual phone length ({len(digits_only)} digits).",
                         }
                     )
+                    matched_spans.append(match.group(0))
+
+        if matched_spans:
+            rem = item["remaining"]
+            for sp in matched_spans:
+                rem = rem.replace(sp, " ")
+            rem = phone_label_strip_re.sub(" ", rem)
+            rem = re.sub(r"\s{2,}", " ", rem).strip(" \t,;|·•-:/")
+            item["remaining"] = rem
+            if not _has_meaningful_text(rem) or STANDALONE_FIELD_LABEL_RE.match(rem):
+                _consume(item)
+
+    mobiles = [p for p in all_phones if p["type"] != "landline"]
+    landlines = [p for p in all_phones if p["type"] == "landline"]
 
     if mobiles:
         m0 = mobiles[0]
         _set_field(
             "primary_mobile",
-            m0["value"],
+            m0["raw"],
             m0["ocr_confidence"],
             ext_conf=m0["ext_confidence"],
             validation_status=m0["validation_status"],
@@ -1009,7 +1395,7 @@ def extract_fields_from_lines(lines: list[OCRLine], side: str = "front") -> dict
         m1 = mobiles[1]
         _set_field(
             "secondary_mobile",
-            m1["value"],
+            m1["raw"],
             m1["ocr_confidence"],
             ext_conf=m1["ext_confidence"],
             validation_status=m1["validation_status"],
@@ -1019,36 +1405,91 @@ def extract_fields_from_lines(lines: list[OCRLine], side: str = "front") -> dict
         ll = landlines[0]
         _set_field(
             "landline",
-            ll["value"],
+            ll["raw"],
             ll["ocr_confidence"],
             ext_conf=ll["ext_confidence"],
             validation_status=ll["validation_status"],
             validation_reason=ll["validation_reason"],
         )
 
-    # 4. PIN Code, State, District, City, Address (with multi-line bridging)
+    # -----------------------------------------------------------------------
+    # 4 & 5. PIN Code, State, District, City, Address (remove city/state/PIN from address line)
+    # -----------------------------------------------------------------------
     address_indices: set[int] = set()
-    for idx, line in enumerate(lines):
-        clean_line = _strip_label_prefix(line.text)
-        lower = clean_line.lower()
+    sorted_cities = sorted(MAJOR_INDIAN_CITIES, key=len, reverse=True)
+    sorted_states = sorted(INDIAN_STATES.keys(), key=len, reverse=True)
+
+    for item in pool:
+        if item["consumed"]:
+            continue
+        idx = item["idx"]
+        line = item["line"]
+        clean_line = _strip_label_prefix(item["remaining"])
+        spaced_line = _split_camel_tokens(clean_line)
+        lower = spaced_line.lower()
+        spaced_lower = lower
+
+        has_addr_kw = any(re.search(rf"\b{re.escape(kw)}\b", spaced_lower) for kw in ADDRESS_KEYWORDS)
+        has_street_num = bool(re.match(r"^\d+[A-Za-z]?[,\s]+[A-Za-z]", clean_line))
+        has_city = any(re.search(rf"\b{re.escape(c)}\b", lower) for c in sorted_cities)
+        has_state = any(re.search(rf"\b{re.escape(s)}\b", lower) for s in sorted_states)
+        is_explicit_addr = bool(
+            re.match(r"^(?:address|addr|location|office|works)\s*[:\-]", line.text.strip(), re.IGNORECASE)
+        )
+
+        if STANDALONE_ADDRESS_LABEL_RE.match(line.text.strip()):
+            _consume(item)
+            for j in range(idx + 1, min(len(pool), idx + 4)):
+                nxt_item = pool[j]
+                if nxt_item["consumed"]:
+                    continue
+                nxt_raw = nxt_item["remaining"].strip()
+                nxt_clean = _strip_label_prefix(nxt_raw)
+                prev_ln = lines[j - 1]
+                v_gap = lines[j].top - (prev_ln.top + prev_ln.height)
+                if v_gap > max(40.0, prev_ln.height * 2.5):
+                    break
+                if (
+                    not nxt_clean
+                    or STANDALONE_FIELD_LABEL_RE.match(nxt_raw)
+                    or _is_slogan_or_promo(nxt_clean)
+                    or _has_company_suffix(nxt_clean.lower())
+                    or any(re.search(rf"\b{re.escape(kw)}\b", _split_camel_tokens(nxt_clean).lower()) for kw in DESIGNATION_KEYWORDS)
+                ):
+                    break
+                address_indices.add(j)
+            continue
 
         pin_match = PIN_RE.search(clean_line)
         if pin_match:
             pin_val = pin_match.group(1)
-            if not any(pin_val in m["norm"] for m in mobiles) and not any(
+            if not any(pin_val in (p["normalized"] or "") for p in all_phones) and not any(
                 pin_val in g for g in found_gstins
             ):
-                _set_field("pin_code", pin_val, line.confidence, ext_conf=0.92, validation_status="valid")
+                _set_field(
+                    "pin_code",
+                    pin_val,
+                    line.confidence,
+                    ext_conf=0.94 if (has_addr_kw or has_city or has_state) else 0.85,
+                    validation_status="valid",
+                )
 
-        for state_key, state_proper in INDIAN_STATES.items():
+        for state_key in sorted_states:
             if re.search(rf"\b{re.escape(state_key)}\b", lower):
-                _set_field("state", state_proper, line.confidence, ext_conf=0.92, validation_status="valid")
+                _set_field("state", INDIAN_STATES[state_key], line.confidence, ext_conf=0.92, validation_status="valid")
                 break
 
         if "state" not in fields:
             for abbr, state_proper in STATE_ABBREVIATIONS.items():
                 if re.search(rf"\b{abbr}\b", clean_line):
-                    _set_field("state", state_proper, line.confidence, ext_conf=0.75, validation_status="uncertain", validation_reason="Matched state abbreviation.")
+                    _set_field(
+                        "state",
+                        state_proper,
+                        line.confidence,
+                        ext_conf=0.75,
+                        validation_status="uncertain",
+                        validation_reason="Matched state abbreviation.",
+                    )
                     break
 
         dist_match = DISTRICT_RE.search(clean_line)
@@ -1057,8 +1498,10 @@ def extract_fields_from_lines(lines: list[OCRLine], side: str = "front") -> dict
             if dist_raw:
                 _set_field("district", dist_raw.title(), line.confidence, ext_conf=0.88, validation_status="valid")
 
-        for city_name in MAJOR_INDIAN_CITIES:
-            if re.search(rf"\b{re.escape(city_name)}\b", lower):
+        for city_name in sorted_cities:
+            if re.search(rf"\b{re.escape(city_name)}\b", lower) or (
+                len(city_name) >= 5 and re.search(rf"{re.escape(city_name)}\b", lower)
+            ):
                 if city_name.title() != fields.get("district", {}).get("value"):
                     _set_field("city", city_name.title(), line.confidence, ext_conf=0.90, validation_status="valid")
                     break
@@ -1072,193 +1515,170 @@ def extract_fields_from_lines(lines: list[OCRLine], side: str = "front") -> dict
                         _set_field("city", cand_city.title(), line.confidence, ext_conf=0.80, validation_status="valid")
                         break
 
-        has_addr_kw = any(re.search(rf"\b{kw}\b", lower) for kw in ADDRESS_KEYWORDS)
-        has_city_or_state = any(
-            re.search(rf"\b{re.escape(c)}\b", lower) for c in MAJOR_INDIAN_CITIES
-        ) or any(re.search(rf"\b{re.escape(s)}\b", lower) for s in INDIAN_STATES)
-        is_explicit_addr = bool(
-            re.match(r"^(?:address|addr|office|works)\s*[:\-]", line.text.strip(), re.IGNORECASE)
-        )
+        # If a line has product keywords AND city/pin (e.g. "Industrial Motors & Gearboxes, Pune 411001")
+        # and NO address keywords, strip city/state/PIN from it instead of absorbing the products into address!
+        if (has_city or has_state or pin_match) and not has_addr_kw and not is_explicit_addr and _has_product_keyword(lower):
+            rem = clean_line
+            if pin_match:
+                rem = re.sub(rf"\b{re.escape(pin_match.group(1))}\b", " ", rem)
+            for c_kw in sorted_cities:
+                rem = re.sub(rf"\b{re.escape(c_kw)}\b", " ", rem, flags=re.IGNORECASE)
+            for s_kw in sorted_states:
+                rem = re.sub(rf"\b{re.escape(s_kw)}\b", " ", rem, flags=re.IGNORECASE)
+            item["remaining"] = re.sub(r"\s{2,}", " ", rem).strip(" \t,;-")
+            continue
+
         if (
-            (has_addr_kw or is_explicit_addr or pin_match or dist_match or has_city_or_state)
-            and not EMAIL_RE.search(clean_line)
-            and not INDIAN_MOBILE_RE.search(clean_line)
-            and not INTL_PHONE_RE.search(clean_line)
-            and not GSTIN_RE.search(clean_line.upper())
+            (has_addr_kw or has_street_num or is_explicit_addr or pin_match or dist_match or has_city or has_state)
+            and not DEALERS_PREFIX_RE.match(clean_line)
+            and not STANDALONE_FIELD_LABEL_RE.match(line.text.strip())
             and not _is_slogan_or_promo(clean_line)
+            and not _has_company_suffix(lower)
         ):
             address_indices.add(idx)
 
-    # Bridge single-line gaps inside a multi-line address block (e.g., locality/area line)
+    # Bridge 1-line gaps inside multi-line address block
     if len(address_indices) >= 2:
         sorted_idx = sorted(address_indices)
         for pos in range(len(sorted_idx) - 1):
             a_i, a_j = sorted_idx[pos], sorted_idx[pos + 1]
             if a_j - a_i == 2:
                 mid = a_i + 1
-                mid_txt = _strip_label_prefix(lines[mid].text)
+                mid_item = pool[mid]
+                mid_txt = _strip_label_prefix(mid_item["remaining"])
                 if (
-                    mid_txt
-                    and not EMAIL_RE.search(mid_txt)
-                    and not INDIAN_MOBILE_RE.search(mid_txt)
-                    and not INTL_PHONE_RE.search(mid_txt)
-                    and not GSTIN_RE.search(mid_txt.upper())
+                    not mid_item["consumed"]
+                    and mid_txt
                     and not _is_slogan_or_promo(mid_txt)
-                    and not any(re.search(rf"\b{re.escape(sfx)}\b", mid_txt.lower()) for sfx in COMPANY_SUFFIXES)
+                    and not _has_company_suffix(mid_txt.lower())
                     and not any(re.search(rf"\b{re.escape(kw)}\b", mid_txt.lower()) for kw in DESIGNATION_KEYWORDS)
                 ):
                     address_indices.add(mid)
 
-    if address_indices:
-        ordered_addr = [
-            (_strip_label_prefix(lines[i].text), lines[i].confidence)
-            for i in sorted(address_indices)
-        ]
-        joined_addr = ", ".join(txt.rstrip(",") for txt, _ in ordered_addr if txt)
-        avg_addr_conf = sum(c for _, c in ordered_addr) / len(ordered_addr)
-        _set_field(
-            "full_address",
-            joined_addr,
-            avg_addr_conf,
-            ext_conf=0.90 if len(ordered_addr) >= 1 else 0.70,
-            validation_status="valid",
-        )
+    def _strip_city_state_pin(addr_piece: str) -> str:
+        """Remove extracted city, state, and PIN from address line per Phase 3 spec."""
+        cleaned = addr_piece
+        pin_val = fields.get("pin_code", {}).get("value")
+        if pin_val:
+            cleaned = re.sub(rf"(?:pin(?:\s*code)?\s*[:\-]?\s*)?\b{re.escape(pin_val)}\b", " ", cleaned, flags=re.IGNORECASE)
+        state_val = fields.get("state", {}).get("value")
+        if state_val:
+            cleaned = re.sub(rf"\b{re.escape(state_val)}\b", " ", cleaned, flags=re.IGNORECASE)
+            cleaned = re.sub(r"\btamilnadu\b", " ", cleaned, flags=re.IGNORECASE)
+        city_val = fields.get("city", {}).get("value")
+        if city_val:
+            cleaned = re.sub(rf"\b{re.escape(city_val)}\b", " ", cleaned, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\s*[-,]\s*$", "", cleaned)
+        cleaned = re.sub(r"^[-,\s]+", "", cleaned)
+        cleaned = re.sub(r",\s*,+", ",", cleaned)
+        cleaned = re.sub(r"\s{2,}", " ", cleaned)
+        return cleaned.strip(" ,;-")
 
-    # 5. Designation, Primary & Secondary Contact Persons (never combined)
-    designation_line_idx: int | None = None
-    for idx, line in enumerate(lines):
-        clean_line = _strip_label_prefix(line.text)
-        lower = clean_line.lower()
-        if any(re.search(rf"\b{re.escape(kw)}\b", lower) for kw in DESIGNATION_KEYWORDS):
-            if not any(re.search(rf"\b{re.escape(sfx)}\b", lower) for sfx in COMPANY_SUFFIXES):
-                sep_match = re.match(r"^([A-Za-z.\s]{3,40}?)\s*[-|–,/]\s*(.+)$", clean_line)
-                if sep_match and any(
-                    re.search(rf"\b{re.escape(kw)}\b", sep_match.group(2).lower())
-                    for kw in DESIGNATION_KEYWORDS
-                ):
-                    _set_field("primary_contact_person", sep_match.group(1), line.confidence, ext_conf=0.90)
-                    _set_field("designation", sep_match.group(2), line.confidence, ext_conf=0.90)
-                else:
-                    # Also handle "Name Designation" without separator (e.g., "Selvam CEO & Founder")
-                    kw_pattern = "|".join(re.escape(kw) for kw in sorted(DESIGNATION_KEYWORDS, key=len, reverse=True))
-                    starts_with_desig = bool(re.match(rf"^(?:{kw_pattern})\b", lower))
-                    inline_match = (
-                        None
-                        if starts_with_desig
-                        else re.match(
-                            rf"^([A-Za-z.]+(?:\s+[A-Za-z.]+){{0,2}})\s+((?:{kw_pattern})\b.*)$",
-                            clean_line,
-                            re.IGNORECASE,
-                        )
-                    )
-                    if inline_match and not any(
-                        re.search(rf"\b{re.escape(kw)}\b", inline_match.group(1).lower())
-                        for kw in DESIGNATION_KEYWORDS
-                    ):
-                        _set_field("primary_contact_person", inline_match.group(1), line.confidence, ext_conf=0.86)
-                        _set_field("designation", inline_match.group(2), line.confidence, ext_conf=0.86)
-                    else:
-                        _set_field("designation", clean_line, line.confidence, ext_conf=0.88)
-                designation_line_idx = idx
+    if address_indices:
+        raw_addr_parts: list[tuple[str, float]] = []
+        cleaned_addr_parts: list[tuple[str, float]] = []
+        for i in sorted(address_indices):
+            it = pool[i]
+            piece = _strip_label_prefix(it["remaining"])
+            if piece:
+                raw_addr_parts.append((piece, it["line"].confidence))
+                stripped_piece = _strip_city_state_pin(piece)
+                if stripped_piece:
+                    cleaned_addr_parts.append((stripped_piece, it["line"].confidence))
+            _consume(it)
+
+        chosen_parts = cleaned_addr_parts if cleaned_addr_parts else raw_addr_parts
+        if chosen_parts:
+            joined_addr = ", ".join(txt.rstrip(",") for txt, _ in chosen_parts if txt)
+            avg_addr_conf = sum(c for _, c in chosen_parts) / len(chosen_parts)
+            _set_field(
+                "full_address",
+                joined_addr,
+                avg_addr_conf,
+                ext_conf=0.90,
+                validation_status="valid",
+            )
+
+    # -----------------------------------------------------------------------
+    # 6. Company Name (explicit label -> business suffix -> tallest top-half non-person line)
+    # -----------------------------------------------------------------------
+    max_bottom = max((ln.top + ln.height for ln in lines), default=100.0)
+    max_height = max((ln.height for ln in lines), default=1.0)
+
+    def _valid_company_candidate(txt: str) -> bool:
+        if not txt or len(txt) < 2:
+            return False
+        if STANDALONE_FIELD_LABEL_RE.match(txt) or DEALERS_PREFIX_RE.match(txt):
+            return False
+        if _is_slogan_or_promo(txt):
+            return False
+        if EMAIL_RE.search(txt) or ("@" in txt and not re.match(r"^@(?=[A-Z])", txt)):
+            return False
+        if re.search(r"\d{4,}", txt) or re.fullmatch(r"[\d\s\-()+]+", txt):
+            return False
+        if txt.count(",") >= 2:
+            return False
+        if re.sub(r"\s+", " ", txt.strip().lower()) in {pat for pat, _ in BUSINESS_TYPE_PATTERNS}:
+            return False
+        if any(re.search(rf"\b{re.escape(kw)}\b", _split_camel_tokens(txt).lower()) for kw in DESIGNATION_KEYWORDS):
+            return False
+        return True
+
+    # 6a. Explicit "Company:" label
+    for item in pool:
+        if item["consumed"]:
+            continue
+        if re.match(r"^company(?:\s+name)?\s*[:\-]\s*", item["line"].text.strip(), re.IGNORECASE):
+            val = _strip_label_prefix(item["remaining"])
+            if _valid_company_candidate(val):
+                c_ml_c, c_ml_lbl = _ml_for(item["idx"], "company_name")
+                _set_field(
+                    "company_name",
+                    val,
+                    item["line"].confidence,
+                    ext_conf=0.95,
+                    ml_conf=c_ml_c,
+                    ml_label=c_ml_lbl,
+                )
+                _consume(item)
                 break
 
-    if designation_line_idx is not None and designation_line_idx > 0 and "primary_contact_person" not in fields:
-        cand_line = _strip_label_prefix(lines[designation_line_idx - 1].text)
-        cand_lower = cand_line.lower()
-        if (
-            cand_line
-            and not any(re.search(rf"\b{re.escape(sfx)}\b", cand_lower) for sfx in COMPANY_SUFFIXES)
-            and not re.search(r"\d{3,}", cand_line)
-            and not EMAIL_RE.search(cand_line)
-            and not _is_slogan_or_promo(cand_line)
-            and (designation_line_idx - 1) not in address_indices
-        ):
-            _set_field(
-                "primary_contact_person",
-                cand_line,
-                lines[designation_line_idx - 1].confidence,
-                ext_conf=0.88,
-            )
-
-    person_candidates: list[tuple[int, str, float]] = []
-    for idx, line in enumerate(lines):
-        if idx in address_indices:
-            continue
-        ml_c, ml_lbl = _ml_for(idx)
-        if ml_lbl == "company_name" and ml_c >= 0.72:
-            continue
-        if _is_person_name_candidate(line.text):
-            person_candidates.append((idx, _strip_label_prefix(line.text), line.confidence))
-
-    if "primary_contact_person" not in fields and person_candidates:
-        p_idx, p_val, p_conf = person_candidates[0]
-        p_ml_c, p_ml_lbl = _ml_for(p_idx, "contact_person")
-        _set_field(
-            "primary_contact_person",
-            p_val,
-            p_conf,
-            ext_conf=0.78,
-            validation_status="valid",
-            ml_conf=p_ml_c,
-            ml_label=p_ml_lbl,
-        )
-
-    primary_person_val = fields.get("primary_contact_person", {}).get("value", "")
-    for c_idx, cand_name, cand_conf in person_candidates:
-        if cand_name.lower() != primary_person_val.lower():
-            s_ml_c, s_ml_lbl = _ml_for(c_idx, "contact_person")
-            _set_field(
-                "secondary_contact_person",
-                cand_name,
-                cand_conf,
-                ext_conf=0.76,
-                ml_conf=s_ml_c,
-                ml_label=s_ml_lbl,
-            )
-            break
-
-    # 6. Company Name (explicit label OR suffix keywords + largest bbox / top position + ML signal)
-    for idx, line in enumerate(lines):
-        if re.match(r"^company(?:\s+name)?\s*[:\-]\s*", line.text.strip(), re.IGNORECASE):
-            c_ml_c, c_ml_lbl = _ml_for(idx, "company_name")
-            _set_field(
-                "company_name",
-                _strip_label_prefix(line.text),
-                line.confidence,
-                ext_conf=0.95,
-                ml_conf=c_ml_c,
-                ml_label=c_ml_lbl,
-            )
-            break
-
+    # 6b. Business suffix OR tallest top-half non-person line
     if "company_name" not in fields:
         best_company: tuple[int, str, float, float, bool] | None = None
-        max_height = max((l.height for l in lines), default=1.0)
-        total_lines = max(1, len(lines))
-        for idx, line in enumerate(lines):
-            txt = _strip_label_prefix(line.text)
+        top_half_limit = max_bottom * 0.58
+
+        for item in pool:
+            if item["consumed"]:
+                continue
+            idx = item["idx"]
+            line = item["line"]
+            txt = _strip_label_prefix(item["remaining"])
+            if not _valid_company_candidate(txt):
+                continue
             lower = txt.lower()
-            if EMAIL_RE.search(txt) or INDIAN_MOBILE_RE.search(txt) or INTL_PHONE_RE.search(txt) or GSTIN_RE.search(txt.upper()):
+            has_suffix = _has_company_suffix(lower)
+            # Do not treat a line right above a designation as a company unless it has a business suffix
+            next_is_desig = (
+                idx + 1 < len(pool)
+                and not pool[idx + 1]["consumed"]
+                and any(
+                    re.search(rf"\b{re.escape(kw)}\b", _split_camel_tokens(pool[idx + 1]["remaining"]).lower())
+                    for kw in DESIGNATION_KEYWORDS
+                )
+                and not _has_company_suffix(pool[idx + 1]["remaining"].lower())
+            )
+            if not has_suffix and (next_is_desig or _is_person_name_candidate(txt)):
                 continue
-            if _is_slogan_or_promo(txt):
+            is_big_headline = (line.height >= max_height * 0.75) and ("," not in txt) and (line.top <= top_half_limit or idx <= 2)
+            if not has_suffix and _has_product_keyword(lower) and not is_big_headline:
                 continue
-            if idx in address_indices and not any(
-                re.search(rf"\b{re.escape(sfx)}\b", lower) for sfx in COMPANY_SUFFIXES
-            ):
-                continue
-            if txt in (
-                fields.get("primary_contact_person", {}).get("value"),
-                fields.get("secondary_contact_person", {}).get("value"),
-                fields.get("designation", {}).get("value"),
-            ):
+            if not has_suffix and line.top > top_half_limit and idx > 2:
                 continue
 
-            has_suffix = any(re.search(rf"\b{re.escape(sfx)}\b", lower) for sfx in COMPANY_SUFFIXES)
             score = (line.height / max_height) * 0.55
-            if idx <= 2:
+            if line.top <= top_half_limit or idx <= 2:
                 score += 0.25
-            elif idx >= total_lines - 1:
-                score -= 0.25
             if has_suffix:
                 score += 0.65
             else:
@@ -1267,71 +1687,46 @@ def extract_fields_from_lines(lines: list[OCRLine], side: str = "front") -> dict
                     score += 0.18
                 elif ml_lbl == "contact_person" and ml_c >= 0.65:
                     score -= 0.35
-            if any(
-                re.search(rf"\b{re.escape(syn)}\b", lower)
-                for syns in MATERIAL_SYNONYMS.values()
-                for syn in syns
-            ) and not has_suffix:
-                score -= 0.45
 
             if best_company is None or score > best_company[2]:
                 best_company = (idx, txt, score, line.confidence, has_suffix)
 
-        if best_company and best_company[2] >= 0.55:
+        if best_company and best_company[2] >= 0.50:
             win_idx, _, win_score, win_ocr_conf, win_has_suffix = best_company
             win_line = lines[win_idx]
 
             def _is_mergeable_header(cand_idx: int) -> bool:
-                if cand_idx < 0 or cand_idx >= len(lines):
+                if cand_idx < 0 or cand_idx >= len(pool):
                     return False
-                if designation_line_idx is not None and cand_idx == designation_line_idx:
+                c_item = pool[cand_idx]
+                if c_item["consumed"]:
                     return False
-                raw_cand = lines[cand_idx].text.strip()
-                if re.match(r"^(?:web(?:site)?|e-?mail|mob(?:ile)?|tel|phone|gst(?:in)?|addr(?:ess)?)\s*[:\-]", raw_cand, re.IGNORECASE):
-                    return False
-                c_txt = _strip_label_prefix(raw_cand)
+                c_txt = _strip_label_prefix(c_item["remaining"])
                 c_lower = c_txt.lower()
-                if not c_txt or len(c_txt) < 2 or len(c_txt) > 60:
+                if not _valid_company_candidate(c_txt) or len(c_txt) > 60:
                     return False
-                c_dot_norm = re.sub(r"\s*\.\s*", ".", c_txt)
-                if (
-                    EMAIL_RE.search(c_txt)
-                    or INDIAN_MOBILE_RE.search(c_txt)
-                    or INTL_PHONE_RE.search(c_txt)
-                    or GSTIN_RE.search(c_txt.upper())
-                    or PIN_RE.search(c_txt)
-                    or "www." in c_dot_norm.lower()
-                    or "http://" in c_dot_norm.lower()
-                    or "https://" in c_dot_norm.lower()
-                ):
+                if _is_person_name_candidate(c_txt) and not _has_company_suffix(c_lower):
                     return False
-                if _is_slogan_or_promo(c_txt) or cand_idx in address_indices:
+                if re.sub(r"\s+", " ", c_lower) in {pat for pat, _ in BUSINESS_TYPE_PATTERNS}:
                     return False
-                if c_txt in (
-                    fields.get("primary_contact_person", {}).get("value"),
-                    fields.get("secondary_contact_person", {}).get("value"),
-                    fields.get("designation", {}).get("value"),
-                ):
-                    return False
-                if any(
-                    re.search(rf"\b{re.escape(syn)}\b", c_lower)
-                    for syns in MATERIAL_SYNONYMS.values()
-                    for syn in syns
-                ) and not any(re.search(rf"\b{re.escape(sfx)}\b", c_lower) for sfx in COMPANY_SUFFIXES):
+                if _has_product_keyword(c_lower) and not _has_company_suffix(c_lower):
                     return False
                 return True
 
             header_indices: list[int] = [win_idx]
-            v_gap_limit = max(60.0, win_line.height * 2.8)
+            v_gap_limit = max(60.0, win_line.height * 2.5)
 
             anchor_top = win_line.top
             for i in range(win_idx - 1, -1, -1):
                 cand = lines[i]
-                c_txt = _strip_label_prefix(cand.text)
-                if INDIAN_MOBILE_RE.search(c_txt) or INTL_PHONE_RE.search(c_txt) or EMAIL_RE.search(c_txt):
-                    continue
+                if pool[i]["consumed"]:
+                    # Skip consumed phone/email corners at top without breaking header merge
+                    if cand.top <= top_half_limit:
+                        continue
+                    break
                 if abs(anchor_top - cand.top) > v_gap_limit:
                     break
+                c_txt = _strip_label_prefix(pool[i]["remaining"])
                 if _is_mergeable_header(i) and (
                     cand.height >= win_line.height * 0.55 or c_txt.upper() == c_txt
                 ):
@@ -1343,23 +1738,24 @@ def extract_fields_from_lines(lines: list[OCRLine], side: str = "front") -> dict
             anchor_bottom = win_line.top + win_line.height
             for i in range(win_idx + 1, len(lines)):
                 cand = lines[i]
-                c_txt = _strip_label_prefix(cand.text)
-                if INDIAN_MOBILE_RE.search(c_txt) or INTL_PHONE_RE.search(c_txt) or EMAIL_RE.search(c_txt):
-                    continue
+                if pool[i]["consumed"]:
+                    if cand.top <= top_half_limit:
+                        continue
+                    break
                 if abs(cand.top - anchor_bottom) > v_gap_limit:
                     break
+                c_txt = _strip_label_prefix(pool[i]["remaining"])
                 if _is_mergeable_header(i) and (
-                    cand.height >= win_line.height * 0.55
-                    or any(re.search(rf"\b{re.escape(sfx)}\b", c_txt.lower()) for sfx in COMPANY_SUFFIXES)
+                    cand.height >= win_line.height * 0.55 or _has_company_suffix(c_txt.lower())
                 ):
                     header_indices.append(i)
                     anchor_bottom = cand.top + cand.height
                 else:
                     break
 
-            full_company = " ".join(_strip_label_prefix(lines[i].text) for i in header_indices)
-            ext_c = min(0.95, 0.72 + (0.20 if win_has_suffix else 0.0) + (0.08 if win_idx <= 2 else 0.0))
-            val_status = "valid" if (win_has_suffix or win_score >= 0.72) else "needs_manual_review"
+            full_company = " ".join(_strip_label_prefix(pool[i]["remaining"]) for i in header_indices)
+            ext_c = min(0.95, 0.75 + (0.18 if win_has_suffix else 0.0) + (0.07 if win_idx <= 2 else 0.0))
+            val_status = "valid" if (win_has_suffix or win_score >= 0.70) else "needs_manual_review"
             val_reason = "" if val_status == "valid" else "No explicit company suffix; verify company name."
             comp_ml_c, comp_ml_lbl = _ml_for(win_idx, "company_name")
             _set_field(
@@ -1372,36 +1768,220 @@ def extract_fields_from_lines(lines: list[OCRLine], side: str = "front") -> dict
                 ml_conf=comp_ml_c,
                 ml_label=comp_ml_lbl,
             )
+            for i in header_indices:
+                _consume(pool[i])
 
-    # 7. Business Type, Category & Materials/Equipment Suggestions
+    # -----------------------------------------------------------------------
+    # 7 & 8. Designation & Person Names (from remaining unconsumed lines only)
+    # -----------------------------------------------------------------------
+    extracted_contacts: list[dict[str, Any]] = []
+    kw_pattern = "|".join(re.escape(kw) for kw in sorted(DESIGNATION_KEYWORDS, key=len, reverse=True))
+
+    for item in pool:
+        if item["consumed"]:
+            continue
+        idx = item["idx"]
+        line = item["line"]
+        clean_line = _strip_label_prefix(item["remaining"])
+        spaced_line = _split_camel_tokens(clean_line)
+        lower = spaced_line.lower()
+
+        if any(re.search(rf"\b{re.escape(kw)}\b", lower) for kw in DESIGNATION_KEYWORDS):
+            if _has_company_suffix(lower):
+                continue
+            person_name = ""
+            desig_val = spaced_line
+            sep_match = re.match(r"^([A-Za-z.\s]{3,40}?)\s*[-|–,/]\s*(.+)$", spaced_line)
+            if sep_match and any(
+                re.search(rf"\b{re.escape(kw)}\b", sep_match.group(2).lower())
+                for kw in DESIGNATION_KEYWORDS
+            ):
+                person_name = sep_match.group(1).strip()
+                desig_val = sep_match.group(2).strip()
+            else:
+                starts_with_desig = bool(re.match(rf"^(?:{kw_pattern})\b", lower))
+                inline_match = (
+                    None
+                    if starts_with_desig
+                    else re.match(
+                        rf"^([A-Za-z.]+(?:\s+[A-Za-z.]+){{0,2}})\s+((?:{kw_pattern})\b.*)$",
+                        spaced_line,
+                        re.IGNORECASE,
+                    )
+                )
+                if inline_match and not any(
+                    re.search(rf"\b{re.escape(kw)}\b", inline_match.group(1).lower())
+                    for kw in DESIGNATION_KEYWORDS
+                ):
+                    person_name = inline_match.group(1).strip()
+                    desig_val = inline_match.group(2).strip()
+
+            _consume(item)
+
+            # Look at adjacent unconsumed line above if person_name not inline
+            if not person_name and idx > 0 and not pool[idx - 1]["consumed"]:
+                prev_item = pool[idx - 1]
+                cand_line = _strip_label_prefix(prev_item["remaining"])
+                cand_lower = cand_line.lower()
+                if (
+                    cand_line
+                    and not STANDALONE_FIELD_LABEL_RE.match(prev_item["line"].text.strip())
+                    and not _has_company_suffix(cand_lower)
+                    and not _has_product_keyword(cand_lower)
+                    and not re.search(r"\d", cand_line)
+                    and not EMAIL_RE.search(cand_line)
+                    and not _is_slogan_or_promo(cand_line)
+                    and not any(re.search(rf"\b{re.escape(kw)}\b", cand_lower) for kw in ADDRESS_KEYWORDS)
+                ):
+                    person_name = re.sub(r"([a-z]{3,})([A-Z])$", r"\1 \2", cand_line)
+                    _consume(prev_item)
+
+            if not extracted_contacts:
+                if person_name:
+                    _set_field("primary_contact_person", person_name, line.confidence, ext_conf=0.90)
+                _set_field("designation", desig_val, line.confidence, ext_conf=0.88)
+            extracted_contacts.append(
+                {
+                    "name": person_name,
+                    "designation": desig_val,
+                    "is_primary": len(extracted_contacts) == 0,
+                    "confidence": round(min(line.confidence, 0.88), 2),
+                    "source": side,
+                }
+            )
+
+    # Standalone person-name candidates from remaining pool
+    for item in pool:
+        if item["consumed"]:
+            continue
+        txt = _strip_label_prefix(item["remaining"])
+        if _is_person_name_candidate(txt):
+            clean_name = txt.strip()
+            if not any(c["name"].lower() == clean_name.lower() for c in extracted_contacts if c["name"]):
+                ml_c, ml_lbl = _ml_for(item["idx"], "contact_person")
+                if not extracted_contacts:
+                    _set_field(
+                        "primary_contact_person",
+                        clean_name,
+                        item["line"].confidence,
+                        ext_conf=0.82,
+                        ml_conf=ml_c,
+                        ml_label=ml_lbl,
+                    )
+                elif len(extracted_contacts) == 1 and "secondary_contact_person" not in fields:
+                    _set_field(
+                        "secondary_contact_person",
+                        clean_name,
+                        item["line"].confidence,
+                        ext_conf=0.78,
+                        ml_conf=ml_c,
+                        ml_label=ml_lbl,
+                    )
+                extracted_contacts.append(
+                    {
+                        "name": clean_name,
+                        "designation": "",
+                        "is_primary": len(extracted_contacts) == 0,
+                        "confidence": round(min(item["line"].confidence, 0.82), 2),
+                        "source": side,
+                    }
+                )
+            _consume(item)
+
+    # -----------------------------------------------------------------------
+    # 9. Business Type + Remaining Lines -> Products / Materials / Equipment / Services
+    # -----------------------------------------------------------------------
     lower_all = raw_text.lower()
     for bt_pattern, bt_label in BUSINESS_TYPE_PATTERNS:
         if re.search(rf"\b{re.escape(bt_pattern)}\b", lower_all):
             _set_field("business_type", bt_label, 0.88, ext_conf=0.88)
             break
 
+    extracted_materials: list[dict[str, Any]] = []
+    seen_mat_lower: set[str] = set()
+
+    for item in pool:
+        if item["consumed"]:
+            continue
+        rem = _strip_label_prefix(item["remaining"])
+        if not rem or STANDALONE_FIELD_LABEL_RE.match(rem) or _is_slogan_or_promo(rem):
+            continue
+        if "@" in rem or re.match(r"^(?:fax|tel|mob|ph)\s*[:\-]", rem, re.IGNORECASE):
+            continue
+        rem = DEALERS_PREFIX_RE.sub("", rem).strip()
+        if not rem:
+            continue
+
+        # Skip pure business-type descriptor lines like "Wholesale & Retail"
+        rem_lower = re.sub(r"\s+", " ", rem.lower())
+        if rem_lower in {pat for pat, _ in BUSINESS_TYPE_PATTERNS} or rem_lower in {"wholesale re tail", "wholesale retail"}:
+            continue
+
+        chunks = [c.strip(" .:-") for c in re.split(r"[,|•/&]+", rem) if c.strip(" .:-")]
+        for chunk in chunks:
+            if len(chunk) < 2 or _is_slogan_or_promo(chunk):
+                continue
+            if re.fullmatch(r"[\d\s\-()+.]+", chunk):
+                continue
+            if chunk.lower() in {"wholesale", "retail", "manufacturer", "supplier", "dealer", "distributor"}:
+                continue
+            key = chunk.lower()
+            if key in seen_mat_lower:
+                continue
+            seen_mat_lower.add(key)
+            cat_name, sub_name, evidence = map_item_to_category(chunk)
+            extracted_materials.append(
+                {
+                    "name": chunk,
+                    "item_type": _infer_item_type(chunk),
+                    "category": cat_name,
+                    "subcategory": sub_name,
+                    "evidence_text": evidence,
+                    "confidence": round(item["line"].confidence, 2),
+                    "source": side,
+                }
+            )
+
+    # Also match canonical catalog/synonym materials from remaining/product text (never from slogans)
+    product_text = "\n".join(m["name"] for m in extracted_materials)
+    suggested_mats = suggest_materials(product_text) if product_text else []
+    if not suggested_mats and extracted_materials:
+        suggested_mats = [m["name"] for m in extracted_materials]
+
+    if extracted_materials:
+        _set_field("equipment_supplied", ", ".join(m["name"] for m in extracted_materials), 0.85, ext_conf=0.85)
+        _set_field("material_supplier_type", ", ".join(m["name"] for m in extracted_materials), 0.85, ext_conf=0.85)
+
     cat_slug, cat_conf = _classify_category(raw_text)
     if cat_slug:
         _set_field("business_category", cat_slug, cat_conf, ext_conf=cat_conf)
 
-    suggested_mats = suggest_materials(raw_text)
-    if suggested_mats:
-        _set_field("equipment_supplied", ", ".join(suggested_mats), 0.85, ext_conf=0.85)
-        _set_field("material_supplier_type", ", ".join(suggested_mats), 0.85, ext_conf=0.85)
-
     return {
         "fields": fields,
-        "suggested_materials": suggested_mats,
+        "contacts": extracted_contacts,
+        "phones": all_phones,
+        "emails": extracted_emails,
+        "materials": extracted_materials,
+        "suggested_materials": suggested_mats or [m["name"] for m in extracted_materials],
         "raw_text": raw_text,
-        "additional_phones": [m["value"] for m in mobiles[2:]] + [l["value"] for l in landlines[1:]],
-        "extra_mobiles": [(m["value"], m["ocr_confidence"]) for m in mobiles[2:]],
+        "additional_phones": [m["raw"] for m in mobiles[2:]] + [l["raw"] for l in landlines[1:]],
+        "extra_mobiles": [(m["raw"], m["ocr_confidence"]) for m in mobiles[2:]],
     }
 
 
 def parse_raw_text(raw_text_front: str, raw_text_back: str = "") -> dict[str, Any]:
     """Parse raw OCR text lines directly into merged structured supplier fields."""
     front_lines = [
-        OCRLine(text=ln.strip(), confidence=0.90, bbox=[[0, 0], [100, 0], [100, 20], [0, 20]], height=20.0, top=idx * 24.0, left=0.0)
+        OCRLine(
+            text=ln.strip(),
+            confidence=0.90,
+            bbox=[[0, idx * 24.0], [100, idx * 24.0], [100, idx * 24.0 + 20.0], [0, idx * 24.0 + 20.0]],
+            height=20.0,
+            top=idx * 24.0,
+            left=0.0,
+            reading_order=idx,
+            source="front",
+        )
         for idx, ln in enumerate(raw_text_front.splitlines())
         if ln.strip()
     ]
@@ -1409,7 +1989,16 @@ def parse_raw_text(raw_text_front: str, raw_text_back: str = "") -> dict[str, An
     back_res = None
     if raw_text_back.strip():
         back_lines = [
-            OCRLine(text=ln.strip(), confidence=0.90, bbox=[[0, 0], [100, 0], [100, 20], [0, 20]], height=20.0, top=idx * 24.0, left=0.0)
+            OCRLine(
+                text=ln.strip(),
+                confidence=0.90,
+                bbox=[[0, idx * 24.0], [100, idx * 24.0], [100, idx * 24.0 + 20.0], [0, idx * 24.0 + 20.0]],
+                height=20.0,
+                top=idx * 24.0,
+                left=0.0,
+                reading_order=idx,
+                source="back",
+            )
             for idx, ln in enumerate(raw_text_back.splitlines())
             if ln.strip()
         ]
@@ -1417,104 +2006,149 @@ def parse_raw_text(raw_text_front: str, raw_text_back: str = "") -> dict[str, An
     return merge_front_back(front_res, back_res)
 
 
-def _score_ocr_pass(lines: list[OCRLine]) -> float:
-    """Score an OCR pass by alphanumeric content, confidence, and low noise."""
+def _bbox_rect(bbox: list[list[float]]) -> tuple[float, float, float, float]:
+    xs = [float(p[0]) for p in bbox]
+    ys = [float(p[1]) for p in bbox]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _boxes_overlap(b1: list[list[float]], b2: list[list[float]]) -> bool:
+    x1a, y1a, x2a, y2a = _bbox_rect(b1)
+    x1b, y1b, x2b, y2b = _bbox_rect(b2)
+    ix1 = max(x1a, x1b)
+    iy1 = max(y1a, y1b)
+    ix2 = min(x2a, x2b)
+    iy2 = min(y2a, y2b)
+    if ix2 <= ix1 or iy2 <= iy1:
+        return False
+    inter = (ix2 - ix1) * (iy2 - iy1)
+    area_a = max(1.0, (x2a - x1a) * (y2a - y1a))
+    area_b = max(1.0, (x2b - x1b) * (y2b - y1b))
+    iou = inter / max(1.0, area_a + area_b - inter)
+    min_ratio = inter / min(area_a, area_b)
+    return iou >= 0.30 or min_ratio >= 0.45
+
+
+def _merge_pass_lines_by_bbox(
+    orig_lines: list[OCRLine],
+    enh_lines: list[OCRLine],
+) -> list[OCRLine]:
+    """Merge original and enhanced OCR lines by bounding-box overlap, keeping higher confidence."""
+    merged: list[OCRLine] = list(orig_lines)
+    for e_line in enh_lines:
+        matched_idx: int | None = None
+        for idx, m_line in enumerate(merged):
+            if _boxes_overlap(m_line.bbox, e_line.bbox):
+                matched_idx = idx
+                break
+        if matched_idx is None:
+            merged.append(e_line)
+        else:
+            existing = merged[matched_idx]
+            if e_line.confidence > existing.confidence or (
+                abs(e_line.confidence - existing.confidence) < 1e-4
+                and len(re.sub(r"\W", "", e_line.text)) > len(re.sub(r"\W", "", existing.text))
+            ):
+                merged[matched_idx] = e_line
+    return merged
+
+
+def _orientation_score(lines: list[OCRLine]) -> tuple[int, float, int]:
+    """Rank 0/90/180/270 rotations by readable validity and highest mean confidence."""
     if not lines:
-        return 0.0
-    alnum_chars = sum(sum(1 for ch in l.text if ch.isalnum()) for l in lines)
-    if alnum_chars < 4:
-        return 0.0
-    total_chars = sum(len(l.text) for l in lines)
-    alnum_ratio = alnum_chars / float(max(1, total_chars))
-    avg_conf = sum(l.confidence for l in lines) / len(lines)
-    # Cap char bonus so noisy binary hallucinations don't outweigh clean text
-    return round(avg_conf * (min(alnum_chars, 320) ** 0.5) * (0.5 + 0.5 * alnum_ratio), 4)
+        return (0, 0.0, 0)
+    alnum_chars = sum(sum(1 for ch in ln.text if ch.isalnum()) for ln in lines)
+    mean_conf = sum(ln.confidence for ln in lines) / len(lines)
+    has_text = 1 if alnum_chars >= 4 else 0
+    return (has_text, round(mean_conf, 4), min(alnum_chars, 200))
 
 
 def run_ocr_on_card_side(
     image_bytes: bytes,
     side: str = "front",
-    engine: BaseOCREngine | None = None,
+    engine: OCRProvider | None = None,
     include_debug: bool = False,
 ) -> dict[str, Any]:
-    """Preprocess one card side, run multi-pass OCR with orientation retries, and extract fields."""
+    """Preprocess card side, pick best 0/90/180/270 rotation by mean confidence, run 2-pass OCR & merge."""
     ocr = engine or get_ocr_engine()
-    max_dim = int(current_app.config.get("MAX_IMAGE_DIMENSION", 1600)) if has_app_context() else 1600
-    passes = preprocess_for_ocr_passes(image_bytes, max_dim=max_dim)
+    max_dim = int(current_app.config.get("MAX_IMAGE_DIMENSION", 2000)) if has_app_context() else 2000
+    passes = preprocess_for_ocr_passes(image_bytes, max_dim=max_dim, min_short_side=1000)
 
-    pass_order = [
-        ("original_rgb", passes["original_rgb"]),
-        ("enhanced_rgb", passes["enhanced_rgb"]),
-        ("deskewed_gray", passes["deskewed_gray"]),
-        ("adaptive_binary", passes["adaptive_binary"]),
-    ]
-
-    best_pass_name = "original_rgb"
-    best_lines: list[OCRLine] = []
-    best_score = -1.0
+    base_rgb = passes["original_rgb"]
+    best_rot_k = 0
+    best_rot_rgb = base_rgb
+    best_orig_lines: list[OCRLine] = []
+    best_rot_score = (-1, -1.0, -1)
     pass_comparison: list[dict[str, Any]] = []
 
-    for pass_name, pass_img in pass_order:
-        raw_lines = ocr.extract_lines(pass_img)
-        norm_lines = _normalize_reading_order(raw_lines, source=side)
-        score = _score_ocr_pass(norm_lines)
+    for rot_k in (0, 1, 2, 3):
+        rot_rgb = rotate_image_90(base_rgb, rot_k)
+        rot_lines = ocr.read(rot_rgb, side=side)
+        rot_score = _orientation_score(rot_lines)
+        mean_conf = round(
+            sum(ln.confidence for ln in rot_lines) / len(rot_lines), 3
+        ) if rot_lines else 0.0
         pass_comparison.append(
             {
-                "pass": pass_name,
-                "line_count": len(norm_lines),
-                "score": score,
-                "avg_confidence": round(
-                    sum(l.confidence for l in norm_lines) / len(norm_lines), 3
-                )
-                if norm_lines
-                else 0.0,
+                "pass": f"original_rot_{rot_k * 90}",
+                "line_count": len(rot_lines),
+                "mean_confidence": mean_conf,
+                "score": rot_score[1],
             }
         )
-        if score > best_score:
-            best_score = score
-            best_lines = norm_lines
-            best_pass_name = pass_name
+        # Prefer upright 0-deg when upright already has solid readable text unless rotated is clearly higher (+0.05)
+        if rot_k == 0:
+            best_rot_score = rot_score
+            best_rot_k = rot_k
+            best_rot_rgb = rot_rgb
+            best_orig_lines = rot_lines
+        else:
+            base_has_text, base_conf, base_chars = best_rot_score
+            r_has_text, r_conf, r_chars = rot_score
+            if (r_has_text > base_has_text) or (
+                r_has_text == base_has_text
+                and (
+                    (base_conf < 0.70 and r_conf > base_conf)
+                    or (r_conf >= base_conf + 0.05 and r_chars >= max(6, int(base_chars * 0.6)))
+                )
+            ):
+                best_rot_score = rot_score
+                best_rot_k = rot_k
+                best_rot_rgb = rot_rgb
+                best_orig_lines = rot_lines
 
-    # Retry with 90/180/270 degree orientations if primary passes yielded sparse/no readable text
-    readable_tokens = sum(len(re.findall(r"[A-Za-z0-9]{2,}", l.text)) for l in best_lines)
-    if not best_lines or readable_tokens < 3:
-        for rot_k in (1, 3, 2):
-            rotated = rotate_image_90(passes["original_rgb"], rot_k)
-            rot_lines = _normalize_reading_order(ocr.extract_lines(rotated), source=side)
-            rot_score = _score_ocr_pass(rot_lines)
-            pass_comparison.append(
-                {
-                    "pass": f"rotated_{rot_k * 90}",
-                    "line_count": len(rot_lines),
-                    "score": rot_score,
-                    "avg_confidence": round(
-                        sum(l.confidence for l in rot_lines) / len(rot_lines), 3
-                    )
-                    if rot_lines
-                    else 0.0,
-                }
-            )
-            if rot_score > best_score:
-                best_score = rot_score
-                best_lines = rot_lines
-                best_pass_name = f"rotated_{rot_k * 90}"
+    enh_gray = build_enhanced_gray(best_rot_rgb)
+    enh_lines = ocr.read(enh_gray, side=side)
+    enh_mean = round(
+        sum(ln.confidence for ln in enh_lines) / len(enh_lines), 3
+    ) if enh_lines else 0.0
+    pass_comparison.append(
+        {
+            "pass": f"enhanced_rot_{best_rot_k * 90}",
+            "line_count": len(enh_lines),
+            "mean_confidence": enh_mean,
+            "score": enh_mean,
+        }
+    )
 
-    if not best_lines:
+    merged_lines = _merge_pass_lines_by_bbox(best_orig_lines, enh_lines)
+    norm_lines = _normalize_reading_order(merged_lines, source=side)
+
+    if not norm_lines:
         raise OCRExtractionError(
             f"No readable text detected on the {side} image. You can enter the details manually below."
         )
 
-    parsed = extract_fields_from_lines(best_lines, side=side)
+    parsed = extract_fields_from_lines(norm_lines, side=side)
     parsed["engine"] = ocr.engine_name
-    parsed["winning_pass"] = best_pass_name
+    parsed["winning_pass"] = f"merged_rot_{best_rot_k * 90}"
     parsed["pass_comparison"] = pass_comparison
-    parsed["ocr_lines"] = [ln.to_dict() for ln in best_lines]
+    parsed["ocr_lines"] = [ln.to_dict() for ln in norm_lines]
 
     if include_debug:
         parsed["debug_images"] = {
-            "original": encode_image_data_url(passes["original_rgb"]),
-            "processed": encode_image_data_url(passes["deskewed_gray"]),
-            "adaptive": encode_image_data_url(passes["adaptive_binary"]),
+            "original": encode_image_data_url(best_rot_rgb),
+            "processed": encode_image_data_url(enh_gray),
         }
 
     return parsed
@@ -1554,7 +2188,7 @@ def merge_front_back(
     front_result: dict[str, Any],
     back_result: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Merge front and optional back OCR results, preferring valid/reliable values and preserving conflicts."""
+    """Merge front and optional back OCR results, preferring validated over unvalidated and higher confidence."""
     all_fields = (
         "company_name",
         "primary_contact_person",
@@ -1604,18 +2238,11 @@ def merge_front_back(
         if f_item and b_item:
             f_rank = _VALIDATION_RANK.get(f_item["validation_status"], 0)
             b_rank = _VALIDATION_RANK.get(b_item["validation_status"], 0)
-            if key == "business_category":
-                if f_item["value"] == "other" and b_item["value"] != "other":
-                    merged[key] = b_item
-                elif b_rank > f_rank or (b_rank == f_rank and b_item["confidence"] > f_item["confidence"]):
-                    merged[key] = b_item
-                else:
-                    merged[key] = f_item
+            # Never overwrite a validated value with an unvalidated/lower-rank one
+            if b_rank > f_rank or (b_rank == f_rank and b_item["confidence"] > f_item["confidence"]):
+                merged[key] = b_item
             else:
-                if b_rank > f_rank or (b_rank == f_rank and b_item["confidence"] > f_item["confidence"]):
-                    merged[key] = b_item
-                else:
-                    merged[key] = f_item
+                merged[key] = f_item
 
             if key in conflict_check_fields:
                 if f_item["value"].strip().lower() != b_item["value"].strip().lower():
@@ -1627,49 +2254,131 @@ def merge_front_back(
         else:
             merged[key] = _empty_field("front")
 
-    # Deduplicate mobiles & promote extra mobile from back into secondary_mobile
-    p_norm = normalize_phone(merged["primary_mobile"]["value"]) or re.sub(
-        r"\D", "", merged["primary_mobile"]["value"]
-    )
-    s_norm = normalize_phone(merged["secondary_mobile"]["value"]) or re.sub(
-        r"\D", "", merged["secondary_mobile"]["value"]
-    )
+    # Merge & deduplicate phones by normalized value (prefer validated, then higher confidence)
+    merged_phones: list[dict[str, Any]] = []
+    phone_by_norm: dict[str, int] = {}
 
-    candidate_mobiles: list[dict[str, Any]] = []
-    for side_name, side_fields in (("front", front_fields), ("back", back_fields)):
-        for m_key in ("primary_mobile", "secondary_mobile"):
-            item = side_fields.get(m_key)
-            if item and item.get("value"):
-                candidate_mobiles.append(_ensure_field_meta(item, side_name))
+    for side_res in (front_result, back_result):
+        if not side_res:
+            continue
+        for p in side_res.get("phones", []):
+            norm = p.get("normalized") or normalize_phone(p.get("raw")) or re.sub(r"\D", "", p.get("raw", ""))
+            if not norm:
+                continue
+            rank = _VALIDATION_RANK.get(p.get("validation_status", "valid"), 0)
+            conf = float(p.get("ocr_confidence", 0.8))
+            if norm in phone_by_norm:
+                idx = phone_by_norm[norm]
+                cur = merged_phones[idx]
+                cur_rank = _VALIDATION_RANK.get(cur.get("validation_status", "valid"), 0)
+                cur_conf = float(cur.get("ocr_confidence", 0.8))
+                if rank > cur_rank or (rank == cur_rank and conf > cur_conf):
+                    merged_phones[idx] = dict(p, normalized=norm)
+            else:
+                phone_by_norm[norm] = len(merged_phones)
+                merged_phones.append(dict(p, normalized=norm))
 
-    additional_phones: list[str] = []
-    seen_all_norms: set[str] = {n for n in (p_norm, s_norm) if n}
-    if p_norm:
-        for cand in candidate_mobiles:
-            c_norm = normalize_phone(cand["value"]) or re.sub(r"\D", "", cand["value"])
-            if c_norm and c_norm not in seen_all_norms:
-                if not merged["secondary_mobile"]["value"]:
-                    merged["secondary_mobile"] = cand
-                    s_norm = c_norm
-                    seen_all_norms.add(c_norm)
-                else:
-                    seen_all_norms.add(c_norm)
-                    additional_phones.append(cand["value"])
+    # Sync primary/secondary mobile & landline from deduplicated merged_phones
+    mobiles_merged = [p for p in merged_phones if p.get("type") != "landline"]
+    landlines_merged = [p for p in merged_phones if p.get("type") == "landline"]
+    if mobiles_merged:
+        merged["primary_mobile"] = {
+            "value": mobiles_merged[0]["raw"],
+            "confidence": round(float(mobiles_merged[0].get("ocr_confidence", 0.9)), 2),
+            "ocr_confidence": round(float(mobiles_merged[0].get("ocr_confidence", 0.9)), 2),
+            "ml_confidence": 0.0,
+            "ml_label": "",
+            "extraction_confidence": float(mobiles_merged[0].get("ext_confidence", 0.9)),
+            "validation_status": mobiles_merged[0].get("validation_status", "valid"),
+            "validation_reason": mobiles_merged[0].get("validation_reason", ""),
+            "source": mobiles_merged[0].get("source", "front"),
+        }
+    if len(mobiles_merged) > 1:
+        merged["secondary_mobile"] = {
+            "value": mobiles_merged[1]["raw"],
+            "confidence": round(float(mobiles_merged[1].get("ocr_confidence", 0.9)), 2),
+            "ocr_confidence": round(float(mobiles_merged[1].get("ocr_confidence", 0.9)), 2),
+            "ml_confidence": 0.0,
+            "ml_label": "",
+            "extraction_confidence": float(mobiles_merged[1].get("ext_confidence", 0.9)),
+            "validation_status": mobiles_merged[1].get("validation_status", "valid"),
+            "validation_reason": mobiles_merged[1].get("validation_reason", ""),
+            "source": mobiles_merged[1].get("source", "front"),
+        }
+    if landlines_merged:
+        merged["landline"] = {
+            "value": landlines_merged[0]["raw"],
+            "confidence": round(float(landlines_merged[0].get("ocr_confidence", 0.88)), 2),
+            "ocr_confidence": round(float(landlines_merged[0].get("ocr_confidence", 0.88)), 2),
+            "ml_confidence": 0.0,
+            "ml_label": "",
+            "extraction_confidence": float(landlines_merged[0].get("ext_confidence", 0.88)),
+            "validation_status": landlines_merged[0].get("validation_status", "valid"),
+            "validation_reason": landlines_merged[0].get("validation_reason", ""),
+            "source": landlines_merged[0].get("source", "front"),
+        }
 
-    for extra_val in front_result.get("additional_phones", []) + (
-        back_result.get("additional_phones", []) if back_result else []
-    ):
-        e_norm = normalize_phone(extra_val) or re.sub(r"\D", "", extra_val)
-        if e_norm and e_norm not in seen_all_norms:
-            seen_all_norms.add(e_norm)
-            additional_phones.append(extra_val)
+    additional_phones = [m["raw"] for m in mobiles_merged[2:]] + [l["raw"] for l in landlines_merged[1:]]
 
-    # Union suggested materials from front + back
+    # Merge & deduplicate emails by normalized value
+    merged_emails: list[dict[str, Any]] = []
+    email_by_addr: dict[str, int] = {}
+    for side_res in (front_result, back_result):
+        if not side_res:
+            continue
+        for em in side_res.get("emails", []):
+            addr = (em.get("email") or "").strip().lower()
+            if not addr:
+                continue
+            rank = _VALIDATION_RANK.get(em.get("validation_status", "valid"), 0)
+            conf = float(em.get("confidence", 0.9))
+            if addr in email_by_addr:
+                idx = email_by_addr[addr]
+                cur = merged_emails[idx]
+                cur_rank = _VALIDATION_RANK.get(cur.get("validation_status", "valid"), 0)
+                if rank > cur_rank or (rank == cur_rank and conf > float(cur.get("confidence", 0.0))):
+                    merged_emails[idx] = dict(em, email=addr)
+            else:
+                email_by_addr[addr] = len(merged_emails)
+                merged_emails.append(dict(em, email=addr, is_primary=len(merged_emails) == 0))
+
+    # Merge contacts across front and back
+    merged_contacts: list[dict[str, Any]] = []
+    seen_contact_keys: set[str] = set()
+    for side_res in (front_result, back_result):
+        if not side_res:
+            continue
+        for c in side_res.get("contacts", []):
+            key = f"{(c.get('name') or '').strip().lower()}|{(c.get('designation') or '').strip().lower()}"
+            if not key.strip("|") or key in seen_contact_keys:
+                continue
+            seen_contact_keys.add(key)
+            merged_contacts.append(
+                {
+                    "name": c.get("name", ""),
+                    "designation": c.get("designation", ""),
+                    "is_primary": len(merged_contacts) == 0,
+                    "confidence": c.get("confidence", 0.85),
+                    "source": c.get("source", "front"),
+                }
+            )
+
+    # Union materials (front + back)
+    merged_materials: list[dict[str, Any]] = []
+    seen_mat_names: set[str] = set()
+    for side_res in (front_result, back_result):
+        if not side_res:
+            continue
+        for m in side_res.get("materials", []):
+            m_name = (m.get("name") or "").strip()
+            if not m_name or m_name.lower() in seen_mat_names:
+                continue
+            seen_mat_names.add(m_name.lower())
+            merged_materials.append(dict(m))
+
     combined_mats: list[str] = []
     seen_mats: set[str] = set()
-    for mat in (back_result or {}).get("suggested_materials", []) + front_result.get(
-        "suggested_materials", []
-    ):
+    for mat in (back_result or {}).get("suggested_materials", []) + front_result.get("suggested_materials", []):
         if mat.lower() not in seen_mats:
             combined_mats.append(mat)
             seen_mats.add(mat.lower())
@@ -1690,6 +2399,117 @@ def merge_front_back(
     populated_confs = [v["confidence"] for v in merged.values() if v.get("value")]
     avg_conf = round(sum(populated_confs) / len(populated_confs), 2) if populated_confs else 0.0
 
+    # Build Phase 3 save-contract nested structure + confidence & sources maps
+    if not merged_contacts and (merged["primary_contact_person"]["value"] or merged["designation"]["value"]):
+        merged_contacts.append(
+            {
+                "name": merged["primary_contact_person"]["value"],
+                "designation": merged["designation"]["value"],
+                "is_primary": True,
+                "confidence": merged["primary_contact_person"]["confidence"] or merged["designation"]["confidence"],
+                "source": merged["primary_contact_person"]["source"],
+            }
+        )
+    if not merged_emails and merged["email"]["value"]:
+        merged_emails.append(
+            {
+                "email": merged["email"]["value"],
+                "is_primary": True,
+                "source": merged["email"]["source"],
+                "confidence": merged["email"]["confidence"],
+            }
+        )
+
+    contract_fields = {
+        "company": {
+            "name": merged["company_name"]["value"],
+            "type": merged["business_type"]["value"],
+            "website": merged["website"]["value"],
+            "gstin": merged["gst_number"]["value"],
+        },
+        "address": {
+            "line": merged["full_address"]["value"],
+            "city": merged["city"]["value"],
+            "district": merged["district"]["value"],
+            "state": merged["state"]["value"],
+            "pincode": merged["pin_code"]["value"],
+            "country": "India",
+        },
+        "contacts": [
+            {
+                "name": c["name"],
+                "designation": c.get("designation", ""),
+                "is_primary": bool(c.get("is_primary", False)),
+            }
+            for c in merged_contacts
+        ],
+        "phones": [
+            {
+                "raw": p["raw"],
+                "normalized": p["normalized"],
+                "type": p.get("type", "mobile"),
+                "contact_index": 0 if idx == 0 and merged_contacts else None,
+                "source": p.get("source", "front"),
+            }
+            for idx, p in enumerate(merged_phones)
+        ],
+        "emails": [
+            {
+                "email": e["email"],
+                "is_primary": bool(e.get("is_primary", False)),
+                "source": e.get("source", "front"),
+            }
+            for e in merged_emails
+        ],
+        "materials": [
+            {
+                "name": m["name"],
+                "item_type": m.get("item_type", "product"),
+                "category": m.get("category", ""),
+                "subcategory": m.get("subcategory", ""),
+                "evidence_text": m.get("evidence_text", ""),
+            }
+            for m in merged_materials
+        ],
+    }
+
+    confidence_map = {
+        "company.name": merged["company_name"]["confidence"],
+        "company.type": merged["business_type"]["confidence"],
+        "company.website": merged["website"]["confidence"],
+        "company.gstin": merged["gst_number"]["confidence"],
+        "address.line": merged["full_address"]["confidence"],
+        "address.city": merged["city"]["confidence"],
+        "address.district": merged["district"]["confidence"],
+        "address.state": merged["state"]["confidence"],
+        "address.pincode": merged["pin_code"]["confidence"],
+        "contacts.0.name": merged["primary_contact_person"]["confidence"],
+        "contacts.0.designation": merged["designation"]["confidence"],
+        "phones.0.raw": merged["primary_mobile"]["confidence"],
+        "phones.1.raw": merged["secondary_mobile"]["confidence"],
+        "emails.0.email": merged["email"]["confidence"],
+    }
+    sources_map = {
+        "company.name": merged["company_name"]["source"],
+        "company.type": merged["business_type"]["source"],
+        "company.website": merged["website"]["source"],
+        "company.gstin": merged["gst_number"]["source"],
+        "address.line": merged["full_address"]["source"],
+        "address.city": merged["city"]["source"],
+        "address.district": merged["district"]["source"],
+        "address.state": merged["state"]["source"],
+        "address.pincode": merged["pin_code"]["source"],
+        "contacts.0.name": merged["primary_contact_person"]["source"],
+        "contacts.0.designation": merged["designation"]["source"],
+        "phones.0.raw": merged["primary_mobile"]["source"],
+        "phones.1.raw": merged["secondary_mobile"]["source"],
+        "emails.0.email": merged["email"]["source"],
+    }
+
+    raw_lines_all = list(front_result.get("ocr_lines", [])) + (
+        list(back_result.get("ocr_lines", [])) if back_result else []
+    )
+
     structured = {
         "company_name": merged["company_name"]["value"],
         "contact_number": merged["primary_mobile"]["value"],
@@ -1704,6 +2524,10 @@ def merge_front_back(
 
     return {
         "structured": structured,
+        "contract_fields": contract_fields,
+        "confidence": confidence_map,
+        "sources": sources_map,
+        "raw_lines": raw_lines_all,
         "fields": merged,
         "conflicts": conflicts,
         "additional_phones": additional_phones,

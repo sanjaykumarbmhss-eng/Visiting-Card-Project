@@ -15,7 +15,7 @@ from flask import Flask, current_app, has_app_context
 from sqlalchemy import func
 
 from database.db import db
-from database.models import BulkJob, BulkJobItem, CardImage, Contact
+from database.models import BulkJob, BulkJobItem, Supplier
 from services.contact_service import find_duplicates, resolve_category_ids, save_scanned_contact
 from services.image_service import ImageValidationError, validate_uploaded_image
 from services.ocr_service import OCRExtractionError, merge_front_back, run_ocr_on_card_side
@@ -45,14 +45,16 @@ def _load_image_bytes(item: BulkJobItem) -> bytes:
     if item.image_path and os.path.isfile(item.image_path):
         with open(item.image_path, "rb") as fh:
             return fh.read()
-    if item.contact_id:
-        card_img = (
-            db.session.query(CardImage)
-            .filter(CardImage.contact_id == item.contact_id, CardImage.side == "front")
-            .first()
-        )
-        if card_img:
-            local_path = os.path.join(current_app.instance_path, "uploads", card_img.storage_path)
+    sup_id = item.supplier_id or item.contact_id
+    if sup_id:
+        sup = db.session.get(Supplier, sup_id)
+        if sup and sup.front_image_path:
+            rel = (
+                sup.front_image_path[len("local://") :]
+                if sup.front_image_path.startswith("local://")
+                else sup.front_image_path
+            )
+            local_path = os.path.join(current_app.instance_path, "uploads", rel)
             if os.path.isfile(local_path):
                 with open(local_path, "rb") as fh:
                     return fh.read()
@@ -98,18 +100,24 @@ def _process_job_worker(app: Flask, job_id_str: str) -> None:
                         email=fields.get("email", {}).get("value"),
                         gst_number=fields.get("gst_number", {}).get("value"),
                         company_name=fields.get("company_name", {}).get("value"),
-                        exclude_contact_id=item.contact_id,
+                        exclude_supplier_id=item.supplier_id or item.contact_id,
                     )
                     item.extracted_json = merged
                     item.duplicates_json = duplicates
                     item.status = "needs_review"
                 except (OCRExtractionError, ImageValidationError, FileNotFoundError) as exc:
-                    item.status = "failed"
-                    item.error_message = str(exc)
+                    db.session.rollback()
+                    item = db.session.get(BulkJobItem, item.id)
+                    if item:
+                        item.status = "failed"
+                        item.error_message = str(exc)
                 except Exception as exc:
+                    db.session.rollback()
                     logger.exception("Bulk OCR item %s failed", item.id)
-                    item.status = "failed"
-                    item.error_message = f"OCR error: {exc}"
+                    item = db.session.get(BulkJobItem, item.id)
+                    if item:
+                        item.status = "failed"
+                        item.error_message = f"OCR error: {exc}"
 
                 _refresh_job_counts(job_uuid)
                 db.session.commit()
@@ -196,36 +204,38 @@ def enqueue_bulk_uploads(
 def enqueue_reprocess_existing(app: Flask) -> dict[str, Any]:
     """Enqueue stored front CardImages for non-destructive bulk OCR reprocessing."""
     ensure_bulk_tables()
-    cards = (
-        db.session.query(CardImage, Contact)
-        .join(Contact, Contact.id == CardImage.contact_id)
-        .filter(CardImage.side == "front", Contact.deleted_at.is_(None))
+    suppliers = (
+        db.session.query(Supplier)
+        .filter(Supplier.front_image_path.isnot(None), Supplier.deleted_at.is_(None))
         .all()
     )
-    job = BulkJob(job_type="reprocess", status="pending", total_items=len(cards))
+    job = BulkJob(job_type="reprocess", status="pending", total_items=len(suppliers))
     db.session.add(job)
     db.session.flush()
 
-    for card_img, contact in cards:
-        local_path = os.path.join(current_app.instance_path, "uploads", card_img.storage_path)
+    for sup in suppliers:
+        raw_path = sup.front_image_path or ""
+        rel = raw_path[len("local://") :] if raw_path.startswith("local://") else raw_path
+        local_path = os.path.join(current_app.instance_path, "uploads", rel)
         db.session.add(
             BulkJobItem(
                 job_id=job.id,
-                contact_id=contact.id,
-                filename=contact.company_name or f"Supplier {str(contact.id)[:8]}",
+                supplier_id=sup.id,
+                contact_id=sup.id,
+                filename=sup.company_name or f"Supplier {str(sup.id)[:8]}",
                 image_path=local_path if os.path.isfile(local_path) else None,
                 status="pending",
             )
         )
 
-    if not cards:
+    if not suppliers:
         job.status = "completed"
     db.session.commit()
 
-    if cards:
+    if suppliers:
         _submit_job_if_idle(app, str(job.id))
 
-    return {"job_id": str(job.id), "enqueued": len(cards)}
+    return {"job_id": str(job.id), "enqueued": len(suppliers)}
 
 
 def retry_failed_items(app: Flask, job_id_str: str) -> dict[str, Any]:
@@ -363,12 +373,13 @@ def approve_bulk_item(item_id_str: str, overrides: dict[str, Any] | None = None)
     materials = extracted.get("suggested_materials", [])
 
     front_validated = None
-    if item.contact_id is None:
+    target_sup_id = item.supplier_id or item.contact_id
+    if target_sup_id is None:
         raw_bytes = _load_image_bytes(item)
         front_validated = validate_uploaded_image(raw_bytes)
 
-    dup_action = "merged" if item.contact_id else str(ov.get("duplicate_action", "none"))
-    merge_id = str(item.contact_id) if item.contact_id else (ov.get("merge_contact_id") or None)
+    dup_action = "merged" if target_sup_id else str(ov.get("duplicate_action", "none"))
+    merge_id = str(target_sup_id) if target_sup_id else (ov.get("merge_contact_id") or None)
 
     contact = save_scanned_contact(
         form_data=form_data,
@@ -387,8 +398,14 @@ def approve_bulk_item(item_id_str: str, overrides: dict[str, Any] | None = None)
         merge_contact_id=merge_id,
     )
 
-    item.status = "approved"
-    item.contact_id = contact.id
-    _refresh_job_counts(item.job_id)
-    db.session.commit()
+    try:
+        item.status = "approved"
+        item.supplier_id = contact.id
+        item.contact_id = contact.id
+        _refresh_job_counts(item.job_id)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        logger.exception("Failed marking bulk item %s approved", item.id)
+        raise
     return {"status": "approved", "contact_id": str(contact.id), "item_id": str(item.id)}

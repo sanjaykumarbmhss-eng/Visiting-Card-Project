@@ -1,15 +1,20 @@
 """Database package for SmartBiz."""
 
-from database.db import db, limiter, login_manager, migrate, csrf
+from database.db import csrf, db, limiter, login_manager, migrate
 from database.models import (
     AdminUser,
-    CardImage,
+    BulkJob,
+    BulkJobItem,
     Category,
-    Contact,
     Material,
-    ScanHistory,
-    contact_categories,
-    contact_materials,
+    OCRScan,
+    Supplier,
+    SupplierContact,
+    SupplierEmail,
+    SupplierMaterial,
+    SupplierPhone,
+    VerifiedCorrection,
+    supplier_categories,
 )
 
 __all__ = [
@@ -21,9 +26,14 @@ __all__ = [
     "AdminUser",
     "Category",
     "Material",
-    "Contact",
-    "CardImage",
-    "ScanHistory",
-    "contact_categories",
-    "contact_materials",
+    "Supplier",
+    "SupplierContact",
+    "SupplierPhone",
+    "SupplierEmail",
+    "SupplierMaterial",
+    "OCRScan",
+    "BulkJob",
+    "BulkJobItem",
+    "VerifiedCorrection",
+    "supplier_categories",
 ]

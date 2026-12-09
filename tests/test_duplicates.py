@@ -6,7 +6,7 @@ import pytest
 
 from app import create_app
 from database.db import db
-from database.models import Contact
+from database.models import Supplier, SupplierContact, SupplierEmail, SupplierPhone
 from services.contact_service import find_duplicates
 
 
@@ -21,14 +21,22 @@ def app_ctx():
 
 
 def test_exact_and_fuzzy_duplicate_detection(app_ctx) -> None:
-    c1 = Contact(
+    c1 = Supplier(
         company_name="Apex Precision Engineering Pvt Ltd",
-        primary_contact_person="Rajesh Sharma",
-        primary_mobile="+91 98765 43210",
-        email="rajesh@apexprecision.in",
-        gst_number="27AAPFU0939F1ZV",
+        gstin="27AAPFU0939F1ZV",
     )
-    c1.sync_normalized_fields()
+    c1.contacts.append(SupplierContact(name="Rajesh Sharma", is_primary=True))
+    c1.phones.append(
+        SupplierPhone(
+            raw_number="+91 98765 43210",
+            normalized_number="9876543210",
+            phone_type="mobile",
+            source_side="front",
+        )
+    )
+    c1.emails.append(
+        SupplierEmail(email="rajesh@apexprecision.in", is_primary=True, source_side="front")
+    )
     db.session.add(c1)
     db.session.commit()
 

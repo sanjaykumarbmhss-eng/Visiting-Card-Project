@@ -1077,6 +1077,244 @@ svg.lucide {
   background-size: 200% 100%;
 }
 
+/* =====================================================================
+   SUPPLIER CATEGORY COLOR SYSTEM (Light & Dark Mode)
+   ===================================================================== */
+.sb-bucket-badge {
+  --sb-bucket-color: #64748B;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-weight: 600;
+  color: var(--sb-bucket-color) !important;
+  background-color: color-mix(in srgb, var(--sb-bucket-color) 12%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--sb-bucket-color) 30%, transparent) !important;
+  border-radius: 999px;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.75rem;
+  line-height: 1.2;
+}
+
+.sb-bucket-badge::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--sb-bucket-color);
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .sb-bucket-badge {
+  background-color: color-mix(in srgb, var(--sb-bucket-color) 20%, transparent) !important;
+  border-color: color-mix(in srgb, var(--sb-bucket-color) 42%, transparent) !important;
+}
+
+.sb-bucket-pill {
+  --sb-bucket-color: #64748B;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.72rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  text-decoration: none;
+  color: var(--sb-heading);
+  background-color: var(--sb-surface);
+  border: 1px solid var(--sb-border);
+  transition: transform 150ms ease, border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.sb-bucket-pill:hover {
+  transform: translateY(-1px);
+  border-color: var(--sb-bucket-color);
+  background-color: color-mix(in srgb, var(--sb-bucket-color) 10%, var(--sb-surface));
+  color: var(--sb-heading);
+}
+
+.sb-bucket-pill.is-active {
+  color: #FFFFFF;
+  background-color: var(--sb-bucket-color);
+  border-color: var(--sb-bucket-color);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--sb-bucket-color) 30%, transparent);
+}
+
+.sb-bucket-pill .sb-pill-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--sb-bucket-color);
+  flex-shrink: 0;
+}
+
+.sb-bucket-pill.is-active .sb-pill-dot {
+  background-color: #FFFFFF;
+}
+
+.sb-legend-row {
+  color: var(--sb-heading);
+  border: 1px solid transparent;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+.sb-legend-row:hover {
+  background-color: color-mix(in srgb, var(--sb-bucket-color, #3B82F6) 10%, transparent);
+  border-color: color-mix(in srgb, var(--sb-bucket-color, #3B82F6) 28%, transparent);
+  transform: translateX(2px);
+}
+
+/* =====================================================================
+   ALL SUPPLIERS CRM TABLE, SEARCH & WHATSAPP STYLING
+   ===================================================================== */
+.sb-filter-card {
+  border-radius: 14px;
+  border: 1px solid var(--sb-border);
+  background: var(--sb-surface);
+}
+
+.sb-search-group .input-group-text {
+  background: transparent;
+  border-color: var(--sb-border);
+  color: var(--sb-body);
+}
+
+.sb-search-group .form-control {
+  border-left: 0;
+}
+
+.sb-search-group:focus-within {
+  border-radius: 0.5rem;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.sb-search-group:focus-within .input-group-text,
+.sb-search-group:focus-within .form-control {
+  border-color: #2563EB !important;
+  box-shadow: none !important;
+}
+
+.sb-supplier-avatar {
+  --sb-bucket-color: #2563EB;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 0.82rem;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+  color: var(--sb-bucket-color);
+  background-color: color-mix(in srgb, var(--sb-bucket-color) 13%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sb-bucket-color) 28%, transparent);
+}
+
+.sb-suppliers-table th {
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748B;
+  font-weight: 600;
+  padding: 0.8rem 1rem;
+  border-bottom: 1px solid var(--sb-border);
+  white-space: nowrap;
+}
+
+.sb-suppliers-table td {
+  padding: 0.85rem 1rem;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--sb-border);
+}
+
+.sb-suppliers-table tbody tr {
+  transition: background-color 140ms ease;
+}
+
+.sb-suppliers-table tbody tr:hover {
+  background-color: #F8FAFC;
+}
+
+[data-theme="dark"] .table {
+  --bs-table-bg: var(--sb-surface);
+  --bs-table-color: var(--sb-heading);
+  --bs-table-border-color: var(--sb-border);
+  --bs-table-hover-bg: var(--sb-secondary-bg);
+  --bs-table-hover-color: var(--sb-heading);
+  color: var(--sb-heading);
+}
+
+[data-theme="dark"] .table > :not(caption) > * > * {
+  background-color: var(--sb-surface);
+  color: var(--sb-heading);
+  border-bottom-color: var(--sb-border);
+}
+
+[data-theme="dark"] .sb-suppliers-table tbody tr,
+[data-theme="dark"] .saas-table tbody tr {
+  background-color: var(--sb-surface);
+}
+
+[data-theme="dark"] .sb-suppliers-table tbody tr:hover > *,
+[data-theme="dark"] .saas-table tbody tr:hover > * {
+  background-color: var(--sb-secondary-bg) !important;
+  color: var(--sb-heading) !important;
+}
+
+[data-theme="dark"] .btn-outline-success {
+  color: #34D399;
+  border-color: rgba(52, 211, 153, 0.45);
+  background-color: transparent;
+}
+
+[data-theme="dark"] .btn-outline-success:hover {
+  background-color: rgba(52, 211, 153, 0.16);
+  color: #6EE7B7;
+  border-color: #34D399;
+}
+
+[data-theme="dark"] .text-dark {
+  color: var(--sb-heading) !important;
+}
+
+.sb-wa-btn {
+  color: #25D366 !important;
+  border-color: rgba(37, 211, 102, 0.45) !important;
+  background-color: transparent;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+.sb-wa-btn:hover,
+.sb-wa-btn:focus-visible {
+  background-color: #E8F9EF !important;
+  color: #128C7E !important;
+  border-color: #128C7E !important;
+  transform: translateY(-1px);
+}
+
+[data-theme="dark"] .sb-wa-btn:hover,
+[data-theme="dark"] .sb-wa-btn:focus-visible {
+  background-color: rgba(37, 211, 102, 0.16) !important;
+  color: #25D366 !important;
+  border-color: #25D366 !important;
+}
+
+.sb-action-delete {
+  color: #EF4444 !important;
+  border-color: rgba(239, 68, 68, 0.35) !important;
+}
+
+.sb-action-delete:hover {
+  background-color: #FEF2F2 !important;
+  color: #DC2626 !important;
+  border-color: #EF4444 !important;
+}
+
+[data-theme="dark"] .sb-action-delete:hover {
+  background-color: rgba(239, 68, 68, 0.16) !important;
+  color: #F87171 !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

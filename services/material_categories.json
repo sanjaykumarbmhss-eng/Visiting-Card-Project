@@ -1,0 +1,196 @@
+{
+  "categories": {
+    "O-Ring": {
+      "keywords": [
+        "o-ring",
+        "o ring",
+        "oring",
+        "oil seal",
+        "mechanical seal",
+        "hydraulic seal",
+        "seal",
+        "seals",
+        "gasket",
+        "gaskets",
+        "viton",
+        "nitrile",
+        "epdm",
+        "ptfe seal",
+        "circlip",
+        "washer"
+      ],
+      "subcategories": {
+        "Seals & O-Rings": ["o-ring", "o ring", "oring", "oil seal", "mechanical seal", "hydraulic seal", "seal", "seals"],
+        "Gaskets": ["gasket", "gaskets", "ptfe seal"]
+      }
+    },
+    "Motors & Pumps": {
+      "keywords": [
+        "motor",
+        "motors",
+        "ac motor",
+        "dc motor",
+        "induction motor",
+        "geared motor",
+        "servo motor",
+        "electric motor",
+        "pump",
+        "pumps",
+        "centrifugal pump",
+        "submersible pump",
+        "vacuum pump",
+        "monoblock",
+        "valve",
+        "valves",
+        "solenoid valve",
+        "ball valve",
+        "gate valve"
+      ],
+      "subcategories": {
+        "Industrial Motors": ["motor", "motors", "ac motor", "dc motor", "induction motor", "geared motor", "servo motor", "electric motor"],
+        "Pumps": ["pump", "pumps", "centrifugal pump", "submersible pump", "vacuum pump", "monoblock"],
+        "Valves": ["valve", "valves", "solenoid valve", "ball valve", "gate valve"]
+      }
+    },
+    "Automation": {
+      "keywords": [
+        "automation",
+        "plc",
+        "scada",
+        "hmi",
+        "vfd",
+        "drive",
+        "drives",
+        "inverter",
+        "sensor",
+        "sensors",
+        "proximity sensor",
+        "photoelectric",
+        "thermocouple",
+        "rtd",
+        "controller",
+        "pid",
+        "encoder",
+        "robotics",
+        "instrumentation"
+      ],
+      "subcategories": {
+        "PLC & Drives": ["plc", "scada", "hmi", "vfd", "drive", "drives", "inverter", "controller", "pid"],
+        "Sensors & Instrumentation": ["sensor", "sensors", "proximity sensor", "photoelectric", "thermocouple", "rtd", "encoder", "instrumentation"]
+      }
+    },
+    "Electrical": {
+      "keywords": [
+        "electrical",
+        "electricals",
+        "cable",
+        "cables",
+        "wire",
+        "wires",
+        "switchgear",
+        "mcb",
+        "mccb",
+        "contactor",
+        "relay",
+        "transformer",
+        "panel",
+        "control panel",
+        "lt panel",
+        "ht panel",
+        "breaker",
+        "ups",
+        "capacitor",
+        "busbar",
+        "terminal",
+        "lighting",
+        "led"
+      ],
+      "subcategories": {
+        "Switchgear & Panels": ["switchgear", "mcb", "mccb", "contactor", "relay", "panel", "control panel", "lt panel", "ht panel", "breaker"],
+        "Cables & Wires": ["cable", "cables", "wire", "wires", "busbar", "terminal"],
+        "Power & Transformers": ["transformer", "ups", "capacitor", "electrical", "electricals"]
+      }
+    },
+    "Mechanical": {
+      "keywords": [
+        "bearing",
+        "bearings",
+        "ball bearing",
+        "roller bearing",
+        "skf",
+        "fag",
+        "timken",
+        "nsk",
+        "gearbox",
+        "gearboxes",
+        "gear box",
+        "gear",
+        "gears",
+        "pulley",
+        "belt",
+        "chain",
+        "sprocket",
+        "coupling",
+        "shaft",
+        "flange",
+        "hydraulic",
+        "hydraulics",
+        "pneumatic",
+        "pneumatics",
+        "compressor",
+        "cylinder",
+        "welding",
+        "fabrication",
+        "cnc",
+        "machining",
+        "lathe",
+        "fastener",
+        "bolts",
+        "nuts",
+        "tools",
+        "hardware",
+        "steel",
+        "pipe",
+        "pipes",
+        "fitting",
+        "fittings",
+        "spare parts",
+        "spares",
+        "fan",
+        "blower"
+      ],
+      "subcategories": {
+        "Bearings & Transmission": ["bearing", "bearings", "ball bearing", "roller bearing", "skf", "fag", "timken", "nsk", "gearbox", "gearboxes", "gear box", "gear", "gears", "pulley", "belt", "chain", "sprocket", "coupling"],
+        "Hydraulics & Pneumatics": ["hydraulic", "hydraulics", "pneumatic", "pneumatics", "compressor", "cylinder"],
+        "Tools, Hardware & Fabrication": ["welding", "fabrication", "cnc", "machining", "lathe", "fastener", "bolts", "nuts", "tools", "hardware", "steel", "pipe", "pipes", "fitting", "fittings", "spare parts", "spares", "fan", "blower"]
+      }
+    },
+    "Others": {
+      "keywords": [
+        "safety",
+        "ppe",
+        "helmet",
+        "gloves",
+        "packaging",
+        "corrugated",
+        "carton",
+        "chemical",
+        "chemicals",
+        "lubricant",
+        "lubricants",
+        "grease",
+        "oil",
+        "furniture",
+        "vegetables",
+        "fruits",
+        "grains",
+        "pulses",
+        "printing",
+        "stationery",
+        "transport",
+        "logistics"
+      ],
+      "subcategories": {}
+    }
+  }
+}

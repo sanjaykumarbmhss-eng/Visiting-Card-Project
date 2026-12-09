@@ -71,7 +71,7 @@ def test_blurred_and_low_light_image_preprocessing_and_ocr() -> None:
     blurred.save(buf, format="JPEG", quality=85)
 
     passes = preprocess_for_ocr_passes(buf.getvalue())
-    assert passes["original_rgb"].shape[0] == 340
+    assert passes["original_rgb"].shape[0] >= 1000
     assert passes["enhanced_rgb"].mean() > passes["original_rgb"].mean()
 
     class _StubEngine(BaseOCREngine):
@@ -114,7 +114,7 @@ def test_verified_correction_stored_only_on_confirm(app_ctx) -> None:
     )
     assert contact.company_name == "L.M.S. FARM FRESH"
 
-    rows = db.session.query(VerifiedCorrection).filter_by(contact_id=contact.id).all()
+    rows = db.session.query(VerifiedCorrection).filter_by(supplier_id=contact.id).all()
     by_field = {r.field_name: r for r in rows}
     assert by_field["company_name"].was_modified is True
     assert by_field["company_name"].extracted_value == "L.M.S."

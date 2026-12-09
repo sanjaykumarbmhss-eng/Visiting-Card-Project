@@ -55,6 +55,24 @@ class StorageService:
         return root
 
     @classmethod
+    def upload_scan_image(
+        cls,
+        scan_id: str,
+        file_bytes: bytes,
+        extension: str,
+        mime_type: str,
+        side: str,
+    ) -> str:
+        """Upload/stage validated card image during scan under scans/<scan_id>/."""
+        return cls._upload_bytes(
+            rel_prefix=f"scans/{scan_id}",
+            file_bytes=file_bytes,
+            extension=extension,
+            mime_type=mime_type,
+            side=side,
+        )
+
+    @classmethod
     def upload_card_image(
         cls,
         contact_id: str,
@@ -64,11 +82,28 @@ class StorageService:
         side: str,
     ) -> str:
         """Upload validated image bytes to Supabase Storage or local dev disk."""
+        return cls._upload_bytes(
+            rel_prefix=f"cards/{contact_id}",
+            file_bytes=file_bytes,
+            extension=extension,
+            mime_type=mime_type,
+            side=side,
+        )
+
+    @classmethod
+    def _upload_bytes(
+        cls,
+        rel_prefix: str,
+        file_bytes: bytes,
+        extension: str,
+        mime_type: str,
+        side: str,
+    ) -> str:
         safe_ext = extension.lower().lstrip(".")
         if safe_ext == "jpeg":
             safe_ext = "jpg"
         safe_side = "front" if side == "front" else "back"
-        rel_path = f"cards/{contact_id}/{uuid.uuid4().hex}_{safe_side}.{safe_ext}"
+        rel_path = f"{rel_prefix}/{uuid.uuid4().hex}_{safe_side}.{safe_ext}"
 
         if not cls.is_supabase_configured():
             dest = cls._local_upload_root() / rel_path

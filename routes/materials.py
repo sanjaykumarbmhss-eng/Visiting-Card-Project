@@ -7,10 +7,10 @@ import uuid
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from flask_login import login_required
-from sqlalchemy import func, text
+from sqlalchemy import func
 
 from database.db import db, slugify_text
-from database.models import Contact, Material, contact_materials
+from database.models import Material, Supplier, SupplierMaterial
 
 logger = logging.getLogger(__name__)
 
@@ -26,15 +26,15 @@ def index():
     stmt = (
         db.session.query(
             Material,
-            func.count(Contact.id).label("supplier_count"),
+            func.count(func.distinct(Supplier.id)).label("supplier_count"),
         )
-        .outerjoin(contact_materials, Material.id == contact_materials.c.material_id)
+        .outerjoin(SupplierMaterial, Material.id == SupplierMaterial.material_id)
         .outerjoin(
-            Contact,
-            (Contact.id == contact_materials.c.contact_id) & (Contact.deleted_at.is_(None)),
+            Supplier,
+            (Supplier.id == SupplierMaterial.supplier_id) & (Supplier.deleted_at.is_(None)),
         )
         .group_by(Material.id)
-        .order_by(func.count(Contact.id).desc(), Material.name.asc())
+        .order_by(func.count(func.distinct(Supplier.id)).desc(), Material.name.asc())
     )
     if q:
         stmt = stmt.filter(Material.name.ilike(f"%{q}%"))
@@ -64,8 +64,15 @@ def create():
         flash(f"Material '{name}' already exists.", "info")
         return redirect(url_for("materials.index"))
 
-    db.session.add(Material(name=name, slug=slug))
-    db.session.commit()
+    try:
+        db.session.add(Material(name=name, slug=slug))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        logger.exception("Failed creating material '%s'", name)
+        flash("Could not create material.", "danger")
+        return redirect(url_for("materials.index"))
+
     flash(f"Added material '{name}'.", "success")
     return redirect(url_for("materials.index"))
 
@@ -93,9 +100,19 @@ def rename(material_id: uuid.UUID):
         flash("Another material with that name already exists. Use Merge instead.", "warning")
         return redirect(url_for("materials.index"))
 
-    mat.name = new_name
-    mat.slug = new_slug
-    db.session.commit()
+    try:
+        mat.name = new_name
+        mat.slug = new_slug
+        db.session.query(SupplierMaterial).filter(
+            SupplierMaterial.material_id == mat.id
+        ).update({"name": new_name}, synchronize_session=False)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        logger.exception("Failed renaming material %s", material_id)
+        flash("Could not rename material.", "danger")
+        return redirect(url_for("materials.index"))
+
     flash(f"Renamed material to '{new_name}'.", "success")
     return redirect(url_for("materials.index"))
 
@@ -122,27 +139,33 @@ def merge():
     if source_mat is None or target_mat is None:
         abort(404)
 
-    # Reassign suppliers without creating duplicate (contact_id, material_id) pairs
-    existing_target_contacts = {
-        row[0]
-        for row in db.session.query(contact_materials.c.contact_id)
-        .filter(contact_materials.c.material_id == target_id)
-        .all()
-    }
-    source_contacts = [
-        row[0]
-        for row in db.session.query(contact_materials.c.contact_id)
-        .filter(contact_materials.c.material_id == source_id)
-        .all()
-    ]
-    for cid in source_contacts:
-        if cid not in existing_target_contacts:
-            db.session.execute(
-                contact_materials.insert().values(contact_id=cid, material_id=target_id)
-            )
+    try:
+        existing_target_suppliers = {
+            row[0]
+            for row in db.session.query(SupplierMaterial.supplier_id)
+            .filter(SupplierMaterial.material_id == target_id)
+            .all()
+        }
+        source_rows = (
+            db.session.query(SupplierMaterial)
+            .filter(SupplierMaterial.material_id == source_id)
+            .all()
+        )
+        for sm in source_rows:
+            if sm.supplier_id in existing_target_suppliers:
+                db.session.delete(sm)
+            else:
+                sm.material_id = target_id
+                sm.name = target_mat.name
 
-    db.session.delete(source_mat)
-    db.session.commit()
+        db.session.delete(source_mat)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        logger.exception("Failed merging material %s into %s", source_id, target_id)
+        flash("Could not merge materials.", "danger")
+        return redirect(url_for("materials.index"))
+
     flash(f"Merged '{source_mat.name}' into '{target_mat.name}'.", "success")
     return redirect(url_for("materials.index"))
 
@@ -155,7 +178,14 @@ def delete(material_id: uuid.UUID):
     if mat is None:
         abort(404)
     name = mat.name
-    db.session.delete(mat)
-    db.session.commit()
+    try:
+        db.session.delete(mat)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        logger.exception("Failed deleting material %s", material_id)
+        flash("Could not delete material.", "danger")
+        return redirect(url_for("materials.index"))
+
     flash(f"Deleted material '{name}'.", "info")
     return redirect(url_for("materials.index"))

@@ -12,26 +12,30 @@ import pandas as pd
 from sqlalchemy import Select
 
 from database.db import db
-from database.models import Contact
+from database.models import Supplier
 
 logger = logging.getLogger(__name__)
 
 EXPORT_COLUMNS: list[tuple[str, str]] = [
     ("company_name", "Company Name"),
+    ("company_type", "Company Type"),
     ("primary_contact_person", "Primary Contact Person"),
     ("designation", "Designation"),
     ("primary_mobile", "Primary Mobile"),
     ("secondary_contact_person", "Secondary Contact Person"),
     ("secondary_mobile", "Secondary Mobile"),
     ("landline", "Landline"),
+    ("all_phones", "All Phones"),
     ("gst_number", "GST Number"),
     ("email", "Email"),
+    ("all_emails", "All Emails"),
     ("website", "Website"),
     ("full_address", "Full Address"),
     ("city", "City"),
     ("district", "District"),
     ("state", "State"),
     ("pin_code", "PIN Code"),
+    ("main_category", "Main Category"),
     ("categories", "Business Categories"),
     ("materials", "Materials Supplied"),
     ("equipment_supplied", "Equipment Supplied"),
@@ -49,7 +53,7 @@ def _sanitize_cell(value: str) -> str:
     return value
 
 
-def _contact_to_export_row(contact: Contact) -> list[str]:
+def _contact_to_export_row(contact: Supplier) -> list[str]:
     data = contact.to_dict()
     row: list[str] = []
     for key, _ in EXPORT_COLUMNS:
@@ -62,7 +66,7 @@ def _contact_to_export_row(contact: Contact) -> list[str]:
     return row
 
 
-def stream_contacts_csv(stmt: Select[tuple[Contact]]) -> Iterator[str]:
+def stream_contacts_csv(stmt: Select[tuple[Supplier]]) -> Iterator[str]:
     """Stream filtered suppliers as UTF-8 CSV in 500-row database chunks."""
     buffer = io.StringIO()
     writer = csv.writer(buffer)
@@ -81,7 +85,7 @@ def stream_contacts_csv(stmt: Select[tuple[Contact]]) -> Iterator[str]:
         buffer.truncate(0)
 
 
-def generate_contacts_xlsx(stmt: Select[tuple[Contact]]) -> bytes:
+def generate_contacts_xlsx(stmt: Select[tuple[Supplier]]) -> bytes:
     """Generate an XLSX workbook using Pandas and OpenPyXL in 500-row chunks."""
     rows: list[list[str]] = []
     headers = [label for _, label in EXPORT_COLUMNS]

@@ -208,7 +208,8 @@ def test_lms_farm_fresh_card_with_thank_you_slogan() -> None:
     assert s["gst_number"] == ""
     assert "80 Feet Road" in s["address"]
     assert "Ramanathapuram" in s["address"]
-    assert "Coimbatore - 641045" in s["address"]
+    assert merged["fields"]["city"]["value"] == "Coimbatore"
+    assert merged["fields"]["pin_code"]["value"] == "641045"
     assert "Vegetables and Fruits" in s["material_supplier_type"]
     assert s["business_type"] == "Wholesale & Retail"
     assert merged["fields"]["city"]["value"] == "Coimbatore"
@@ -266,3 +267,28 @@ def test_multiline_company_name_with_interleaved_corner_phone() -> None:
     ]
     merged = merge_front_back(extract_fields_from_lines(lines, side="front"))
     assert merged["structured"]["company_name"] == "L.M.S. FARM FRESH"
+
+
+def test_standalone_labels_and_spaceless_designation_stay_separated() -> None:
+    lines = [
+        _make_line("JaganathanT", conf=0.90, top=40, height=28),
+        _make_line("ManagingDirector", conf=0.88, top=75, height=20),
+        _make_line("Phone", conf=0.91, top=120, height=15),
+        _make_line("+123-456-7890", conf=0.85, top=138, height=15),
+        _make_line("Email", conf=0.92, top=165, height=15),
+        _make_line("jagan@realboxtech.com", conf=0.94, top=183, height=15),
+        _make_line("Location", conf=0.91, top=210, height=15),
+        _make_line("123,ZndfloorwestzeeSt", conf=0.84, top=228, height=15),
+        _make_line("Mumbai-765432", conf=0.93, top=246, height=15),
+    ]
+    merged = merge_front_back(extract_fields_from_lines(lines, side="front"))
+    f = merged["fields"]
+
+    assert f["primary_contact_person"]["value"] == "Jaganathan T"
+    assert f["designation"]["value"] == "Managing Director"
+    assert f["email"]["value"] == "jagan@realboxtech.com"
+    assert "123,ZndfloorwestzeeSt" in f["full_address"]["value"]
+    assert "Location" not in f["full_address"]["value"]
+    assert f["city"]["value"] == "Mumbai"
+    assert f["pin_code"]["value"] == "765432"
+    assert f["company_name"]["value"] == ""

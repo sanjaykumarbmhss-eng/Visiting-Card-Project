@@ -7,7 +7,15 @@ from werkzeug.security import generate_password_hash
 
 from app import create_app
 from database.db import db, seed_default_categories, seed_default_materials
-from database.models import AdminUser, Category, Contact, Material
+from database.models import (
+    AdminUser,
+    Category,
+    Material,
+    Supplier,
+    SupplierContact,
+    SupplierMaterial,
+    SupplierPhone,
+)
 
 
 @pytest.fixture()
@@ -24,21 +32,37 @@ def auth_client():
         db.session.add(AdminUser(username="admin", password_hash=app.config["ADMIN_PASSWORD_HASH"]))
         cat = db.session.query(Category).first()
         mat = db.session.query(Material).first()
-        c1 = Contact(
+        c1 = Supplier(
             company_name="Alpha Pumps Pvt Ltd",
-            primary_contact_person="Ravi Kumar",
-            primary_mobile="9876543210",
             city="Chennai",
+        )
+        c1.contacts.append(SupplierContact(name="Ravi Kumar", is_primary=True))
+        c1.phones.append(
+            SupplierPhone(
+                raw_number="9876543210",
+                normalized_number="9876543210",
+                phone_type="mobile",
+                source_side="front",
+            )
         )
         if cat:
             c1.categories.append(cat)
         if mat:
-            c1.materials.append(mat)
-        c2 = Contact(
+            c1.materials.append(
+                SupplierMaterial(material_id=mat.id, name=mat.name, item_type="material")
+            )
+        c2 = Supplier(
             company_name="Beta Motors Ltd",
-            primary_contact_person="Sita Devi",
-            primary_mobile="9876543211",
             city="Coimbatore",
+        )
+        c2.contacts.append(SupplierContact(name="Sita Devi", is_primary=True))
+        c2.phones.append(
+            SupplierPhone(
+                raw_number="9876543211",
+                normalized_number="9876543211",
+                phone_type="mobile",
+                source_side="front",
+            )
         )
         db.session.add_all([c1, c2])
         db.session.commit()
@@ -84,3 +108,64 @@ def test_companies_list_search_and_detail(auth_client) -> None:
     d_data = detail_resp.get_json()
     assert d_data["company_name"] == "Alpha Pumps Pvt Ltd"
     assert "scan_history" in d_data
+
+
+def test_supplier_categories_6_and_scans_activity_and_bucket_filter(auth_client) -> None:
+    client, _ = auth_client
+    expected_buckets = [
+        "Automation",
+        "Electrical",
+        "Mechanical",
+        "Motors & Pumps",
+        "O-Ring",
+        "Others",
+    ]
+
+    for period in ("day", "week", "month", "year"):
+        resp = client.get(f"/api/analytics/charts?range=all&activity_range={period}")
+        assert resp.status_code == 200
+        payload = resp.get_json()
+
+        donut = payload["supplier_categories_6"]
+        assert donut["labels"] == expected_buckets
+        assert donut["colors"] == [
+            "#3B82F6",
+            "#0D9488",
+            "#8B5CF6",
+            "#0891B2",
+            "#10B981",
+            "#64748B",
+        ]
+        assert len(donut["values"]) == 6
+        assert donut["total"] == 2
+        assert sum(donut["values"]) == donut["total"]
+        assert [item["name"] for item in donut["items"]] == expected_buckets
+        assert [item["color"] for item in donut["items"]] == donut["colors"]
+
+        activity = payload["scans_activity"]
+        assert activity["range"] == period
+        assert activity["total_in_period"] == 2
+        assert sum(activity["values"]) == 2
+
+        # Top Materials Supplied must remain intact
+        assert "top_materials" in payload
+        assert len(payload["top_materials"]["values"]) >= 1
+
+    # Clicking a bucket routes to /contacts/?bucket=...
+    bucket_resp = client.get("/contacts/?bucket=Motors+%26+Pumps")
+    assert bucket_resp.status_code == 200
+    html = bucket_resp.get_data(as_text=True)
+    assert "Alpha Pumps Pvt Ltd" in html
+    assert "Beta Motors Ltd" not in html
+    assert "Motors &amp; Pumps" in html or "Motors & Pumps" in html
+
+    others_resp = client.get("/contacts/?bucket=Others")
+    assert others_resp.status_code == 200
+    others_html = others_resp.get_data(as_text=True)
+    assert "Beta Motors Ltd" in others_html
+    assert "Alpha Pumps Pvt Ltd" not in others_html
+
+    empty_bucket_resp = client.get("/contacts/?bucket=O-Ring")
+    assert empty_bucket_resp.status_code == 200
+    empty_html = empty_bucket_resp.get_data(as_text=True)
+    assert "Alpha Pumps Pvt Ltd" not in empty_html

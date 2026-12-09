@@ -22,7 +22,7 @@ def _normalize_database_url(raw_url: str | None) -> str:
 def _build_engine_options(db_url: str) -> dict[str, Any]:
     """Build SQLAlchemy engine options appropriate for the database backend."""
     if db_url.startswith("sqlite"):
-        return {"pool_pre_ping": True}
+        return {"pool_pre_ping": True, "pool_recycle": 300}
 
     return {
         "pool_pre_ping": True,
@@ -141,7 +141,7 @@ class TestingConfig(BaseConfig):
     WTF_CSRF_ENABLED: bool = False
     RATELIMIT_ENABLED: bool = False
     SQLALCHEMY_DATABASE_URI: str = "sqlite:///:memory:"
-    SQLALCHEMY_ENGINE_OPTIONS: dict[str, Any] = {"pool_pre_ping": True}
+    SQLALCHEMY_ENGINE_OPTIONS: dict[str, Any] = {"pool_pre_ping": True, "pool_recycle": 300}
     SESSION_COOKIE_SECURE: bool = False
 
 

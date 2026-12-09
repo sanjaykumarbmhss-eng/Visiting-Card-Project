@@ -1,4 +1,4 @@
-/* SmartBiz Scanner: compression, webcam, OCR extract + manual fallback, materials tags, bulk mode */
+/* SmartBiz Scanner: compression, webcam, OCR extract, dynamic rows, JSON save contract & 409 handling */
 
 document.addEventListener("DOMContentLoaded", () => {
   const MAX_DIMENSION = 1600;
@@ -10,11 +10,14 @@ document.addEventListener("DOMContentLoaded", () => {
     frontDataUrl: null,
     backDataUrl: null,
     ocrResult: null,
+    scanId: null,
+    images: { front_path: "", back_path: "" },
     activeCameraSide: "front",
     stream: null,
-    duplicateAction: "none",
-    mergeContactId: "",
-    materialTags: [],
+    contacts: [],
+    phones: [],
+    emails: [],
+    materials: [],
   };
 
   const stepCapture = document.getElementById("stepCapture");
@@ -28,8 +31,15 @@ document.addEventListener("DOMContentLoaded", () => {
   const httpsWarning = document.getElementById("httpsWarning");
   const todayScanCount = document.getElementById("todayScanCount");
 
-  const materialTagInput = document.getElementById("materialTagInput");
-  const materialTagsContainer = document.getElementById("materialTagsContainer");
+  const contactsRowsContainer = document.getElementById("contactsRowsContainer");
+  const phonesRowsContainer = document.getElementById("phonesRowsContainer");
+  const emailsRowsContainer = document.getElementById("emailsRowsContainer");
+  const materialsRowsContainer = document.getElementById("materialsRowsContainer");
+
+  const addContactRowBtn = document.getElementById("addContactRowBtn");
+  const addPhoneRowBtn = document.getElementById("addPhoneRowBtn");
+  const addEmailRowBtn = document.getElementById("addEmailRowBtn");
+  const addMaterialRowBtn = document.getElementById("addMaterialRowBtn");
 
   const webcamModalEl = document.getElementById("webcamModal");
   const webcamModal = webcamModalEl ? new bootstrap.Modal(webcamModalEl) : null;
@@ -45,50 +55,276 @@ document.addEventListener("DOMContentLoaded", () => {
     httpsWarning.classList.remove("d-none");
   }
 
-  // Material Tag Input Helpers
-  function renderMaterialTags() {
-    if (!materialTagsContainer) return;
-    const esc = window.SmartBiz.escapeHtml;
-    materialTagsContainer.innerHTML = state.materialTags
+  // Prevent accidental Enter-key form reload
+  if (reviewForm) {
+    reviewForm.addEventListener("submit", (e) => e.preventDefault());
+  }
+
+  function esc(val) {
+    return window.SmartBiz.escapeHtml(val == null ? "" : String(val));
+  }
+
+  function applyConfidenceBadge(badgeEl, confScore, sourceLabel, inputEl) {
+    if (!badgeEl) return;
+    if (inputEl) inputEl.classList.remove("low-confidence-input", "is-invalid");
+    if (confScore === undefined || confScore === null || confScore <= 0) {
+      badgeEl.textContent = "Not found";
+      badgeEl.className = "badge text-bg-secondary confidence-badge";
+      badgeEl.title = "Not detected on card";
+      return;
+    }
+    const pct = Math.round(Number(confScore) * 100);
+    const srcText = sourceLabel ? ` (${sourceLabel})` : "";
+    badgeEl.textContent = `${pct}%${srcText}`;
+    badgeEl.title = `Confidence: ${pct}%${sourceLabel ? " · Side: " + sourceLabel : ""}`;
+    if (confScore >= 0.85) {
+      badgeEl.className = "badge text-bg-success confidence-badge";
+    } else if (confScore >= 0.60) {
+      badgeEl.className = "badge text-bg-warning confidence-badge";
+      if (inputEl) inputEl.classList.add("low-confidence-input");
+    } else {
+      badgeEl.className = "badge text-bg-danger confidence-badge";
+      if (inputEl) inputEl.classList.add("is-invalid");
+    }
+  }
+
+  function syncContactsFromDom() {
+    if (!contactsRowsContainer) return;
+    state.contacts = Array.from(contactsRowsContainer.querySelectorAll(".contact-row")).map((row) => ({
+      name: row.querySelector(".contact-name").value.trim(),
+      designation: row.querySelector(".contact-designation").value.trim(),
+      is_primary: row.querySelector(".contact-primary").checked,
+    }));
+  }
+
+  function renderContactsRows() {
+    if (!contactsRowsContainer) return;
+    const rows = state.contacts.length ? state.contacts : [{ name: "", designation: "", is_primary: true }];
+    state.contacts = rows;
+    contactsRowsContainer.innerHTML = rows
       .map(
-        (tag, idx) => `
-      <span class="badge bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center gap-1 px-2 py-2">
-        ${esc(tag)}
-        <button type="button" class="btn-close" style="font-size: 0.6rem;" aria-label="Remove ${esc(tag)}" data-idx="${idx}"></button>
-      </span>`
+        (c, idx) => `
+      <div class="row g-2 align-items-center contact-row border rounded p-2 bg-light" data-idx="${idx}">
+        <div class="col-md-5">
+          <input type="text" class="form-control form-control-sm contact-name" placeholder="Contact Name" value="${esc(c.name)}">
+        </div>
+        <div class="col-md-4">
+          <input type="text" class="form-control form-control-sm contact-designation" placeholder="Designation" value="${esc(c.designation)}">
+        </div>
+        <div class="col-auto">
+          <div class="form-check mb-0">
+            <input class="form-check-input contact-primary" type="radio" name="primary_contact_radio" ${c.is_primary ? "checked" : ""} title="Primary contact">
+            <label class="form-check-label small">Primary</label>
+          </div>
+        </div>
+        <div class="col-auto ms-auto">
+          <button type="button" class="btn btn-sm btn-outline-danger remove-contact-btn" data-idx="${idx}" title="Remove contact">&times;</button>
+        </div>
+      </div>`
       )
       .join("");
 
-    materialTagsContainer.querySelectorAll(".btn-close").forEach((btn) => {
+    contactsRowsContainer.querySelectorAll(".remove-contact-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.materialTags.splice(Number(btn.dataset.idx), 1);
-        renderMaterialTags();
+        syncContactsFromDom();
+        state.contacts.splice(Number(btn.dataset.idx), 1);
+        if (state.contacts.length && !state.contacts.some((c) => c.is_primary)) {
+          state.contacts[0].is_primary = true;
+        }
+        renderContactsRows();
       });
     });
   }
 
-  function addMaterialTag(raw) {
-    const clean = (raw || "").trim().replace(/,+$/, "");
-    if (!clean) return;
-    if (!state.materialTags.some((t) => t.toLowerCase() === clean.toLowerCase())) {
-      state.materialTags.push(clean);
-      renderMaterialTags();
-    }
+  function syncPhonesFromDom() {
+    if (!phonesRowsContainer) return;
+    state.phones = Array.from(phonesRowsContainer.querySelectorAll(".phone-row")).map((row) => ({
+      raw: row.querySelector(".phone-raw").value.trim(),
+      normalized: row.querySelector(".phone-raw").value.replace(/\D/g, ""),
+      type: row.querySelector(".phone-type").value,
+      contact_index: 0,
+      source: row.querySelector(".phone-source").value || "front",
+    }));
   }
 
-  if (materialTagInput) {
-    materialTagInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === ",") {
-        e.preventDefault();
-        addMaterialTag(materialTagInput.value);
-        materialTagInput.value = "";
-      }
+  function renderPhonesRows() {
+    if (!phonesRowsContainer) return;
+    const rows = state.phones.length
+      ? state.phones
+      : [{ raw: "", normalized: "", type: "mobile", contact_index: 0, source: "front" }];
+    state.phones = rows;
+    phonesRowsContainer.innerHTML = rows
+      .map(
+        (p, idx) => `
+      <div class="row g-2 align-items-center phone-row border rounded p-2 bg-light" data-idx="${idx}">
+        <div class="col-md-5">
+          <input type="tel" class="form-control form-control-sm phone-raw" placeholder="Phone Number" value="${esc(p.raw)}">
+          <div class="invalid-feedback d-block d-none phone-err"></div>
+        </div>
+        <div class="col-md-3">
+          <select class="form-select form-select-sm phone-type">
+            <option value="mobile" ${p.type !== "landline" ? "selected" : ""}>Mobile</option>
+            <option value="landline" ${p.type === "landline" ? "selected" : ""}>Landline</option>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <select class="form-select form-select-sm phone-source">
+            <option value="front" ${p.source === "front" ? "selected" : ""}>Front</option>
+            <option value="back" ${p.source === "back" ? "selected" : ""}>Back</option>
+            <option value="manual" ${p.source === "manual" ? "selected" : ""}>Manual</option>
+          </select>
+        </div>
+        <div class="col-auto ms-auto">
+          <button type="button" class="btn btn-sm btn-outline-danger remove-phone-btn" data-idx="${idx}" title="Remove phone">&times;</button>
+        </div>
+      </div>`
+      )
+      .join("");
+
+    phonesRowsContainer.querySelectorAll(".remove-phone-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        syncPhonesFromDom();
+        state.phones.splice(Number(btn.dataset.idx), 1);
+        renderPhonesRows();
+      });
     });
-    materialTagInput.addEventListener("change", () => {
-      if (materialTagInput.value.trim()) {
-        addMaterialTag(materialTagInput.value);
-        materialTagInput.value = "";
-      }
+  }
+
+  function syncEmailsFromDom() {
+    if (!emailsRowsContainer) return;
+    state.emails = Array.from(emailsRowsContainer.querySelectorAll(".email-row")).map((row) => ({
+      email: row.querySelector(".email-addr").value.trim(),
+      is_primary: row.querySelector(".email-primary").checked,
+      source: row.querySelector(".email-source").value || "front",
+    }));
+  }
+
+  function renderEmailsRows() {
+    if (!emailsRowsContainer) return;
+    const rows = state.emails.length
+      ? state.emails
+      : [{ email: "", is_primary: true, source: "front" }];
+    state.emails = rows;
+    emailsRowsContainer.innerHTML = rows
+      .map(
+        (e, idx) => `
+      <div class="row g-2 align-items-center email-row border rounded p-2 bg-light" data-idx="${idx}">
+        <div class="col-md-6">
+          <input type="email" class="form-control form-control-sm email-addr" placeholder="Email address" value="${esc(e.email)}">
+          <div class="invalid-feedback d-block d-none email-err"></div>
+        </div>
+        <div class="col-md-2">
+          <select class="form-select form-select-sm email-source">
+            <option value="front" ${e.source === "front" ? "selected" : ""}>Front</option>
+            <option value="back" ${e.source === "back" ? "selected" : ""}>Back</option>
+            <option value="manual" ${e.source === "manual" ? "selected" : ""}>Manual</option>
+          </select>
+        </div>
+        <div class="col-auto">
+          <div class="form-check mb-0">
+            <input class="form-check-input email-primary" type="radio" name="primary_email_radio" ${e.is_primary ? "checked" : ""}>
+            <label class="form-check-label small">Primary</label>
+          </div>
+        </div>
+        <div class="col-auto ms-auto">
+          <button type="button" class="btn btn-sm btn-outline-danger remove-email-btn" data-idx="${idx}" title="Remove email">&times;</button>
+        </div>
+      </div>`
+      )
+      .join("");
+
+    emailsRowsContainer.querySelectorAll(".remove-email-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        syncEmailsFromDom();
+        state.emails.splice(Number(btn.dataset.idx), 1);
+        if (state.emails.length && !state.emails.some((em) => em.is_primary)) {
+          state.emails[0].is_primary = true;
+        }
+        renderEmailsRows();
+      });
+    });
+  }
+
+  function syncMaterialsFromDom() {
+    if (!materialsRowsContainer) return;
+    state.materials = Array.from(materialsRowsContainer.querySelectorAll(".material-row")).map((row) => ({
+      name: row.querySelector(".material-name").value.trim(),
+      item_type: row.querySelector(".material-type").value,
+      category: row.querySelector(".material-category").value.trim(),
+      subcategory: row.querySelector(".material-subcategory").value.trim(),
+      evidence_text: row.dataset.evidence || "",
+    }));
+  }
+
+  function renderMaterialsRows() {
+    if (!materialsRowsContainer) return;
+    const rows = state.materials.length
+      ? state.materials
+      : [{ name: "", item_type: "product", category: "", subcategory: "", evidence_text: "" }];
+    state.materials = rows;
+    materialsRowsContainer.innerHTML = rows
+      .map(
+        (m, idx) => `
+      <div class="row g-2 align-items-center material-row border rounded p-2 bg-light" data-idx="${idx}" data-evidence="${esc(m.evidence_text || "")}">
+        <div class="col-md-4">
+          <input type="text" class="form-control form-control-sm material-name" list="materialsDatalist" placeholder="Product / Material / Service" value="${esc(m.name)}">
+        </div>
+        <div class="col-md-3">
+          <select class="form-select form-select-sm material-type">
+            <option value="product" ${m.item_type === "product" ? "selected" : ""}>Product</option>
+            <option value="material" ${m.item_type === "material" ? "selected" : ""}>Material</option>
+            <option value="equipment" ${m.item_type === "equipment" ? "selected" : ""}>Equipment</option>
+            <option value="service" ${m.item_type === "service" ? "selected" : ""}>Service</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <input type="text" class="form-control form-control-sm material-category" list="materialCategoryDatalist" placeholder="Category (editable)" value="${esc(m.category)}">
+        </div>
+        <div class="col-md-1 d-none d-md-block">
+          <input type="hidden" class="material-subcategory" value="${esc(m.subcategory)}">
+        </div>
+        <div class="col-auto ms-auto">
+          <button type="button" class="btn btn-sm btn-outline-danger remove-material-btn" data-idx="${idx}" title="Remove material">&times;</button>
+        </div>
+      </div>`
+      )
+      .join("");
+
+    materialsRowsContainer.querySelectorAll(".remove-material-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        syncMaterialsFromDom();
+        state.materials.splice(Number(btn.dataset.idx), 1);
+        renderMaterialsRows();
+      });
+    });
+  }
+
+  if (addContactRowBtn) {
+    addContactRowBtn.addEventListener("click", () => {
+      syncContactsFromDom();
+      state.contacts.push({ name: "", designation: "", is_primary: state.contacts.length === 0 });
+      renderContactsRows();
+    });
+  }
+  if (addPhoneRowBtn) {
+    addPhoneRowBtn.addEventListener("click", () => {
+      syncPhonesFromDom();
+      state.phones.push({ raw: "", normalized: "", type: "mobile", contact_index: 0, source: "manual" });
+      renderPhonesRows();
+    });
+  }
+  if (addEmailRowBtn) {
+    addEmailRowBtn.addEventListener("click", () => {
+      syncEmailsFromDom();
+      state.emails.push({ email: "", is_primary: state.emails.length === 0, source: "manual" });
+      renderEmailsRows();
+    });
+  }
+  if (addMaterialRowBtn) {
+    addMaterialRowBtn.addEventListener("click", () => {
+      syncMaterialsFromDom();
+      state.materials.push({ name: "", item_type: "product", category: "", subcategory: "", evidence_text: "" });
+      renderMaterialsRows();
     });
   }
 
@@ -183,26 +419,36 @@ document.addEventListener("DOMContentLoaded", () => {
     extractBtn.disabled = !state.frontBlob;
   }
 
+  function clearFieldErrors() {
+    const saveErrAlert = document.getElementById("saveErrorAlert");
+    if (saveErrAlert) saveErrAlert.classList.add("d-none");
+    document.querySelectorAll(".is-invalid").forEach((el) => el.classList.remove("is-invalid"));
+    document.querySelectorAll("[id^='err_']").forEach((el) => {
+      el.textContent = "";
+      el.classList.add("d-none");
+    });
+  }
+
   function resetScannerForNextCard() {
     clearSide("front");
     clearSide("back");
     state.ocrResult = null;
-    state.duplicateAction = "none";
-    state.mergeContactId = "";
-    state.materialTags = [];
-    renderMaterialTags();
+    state.scanId = null;
+    state.images = { front_path: "", back_path: "" };
+    state.contacts = [];
+    state.phones = [];
+    state.emails = [];
+    state.materials = [];
+    renderContactsRows();
+    renderPhonesRows();
+    renderEmailsRows();
+    renderMaterialsRows();
     if (reviewForm) reviewForm.reset();
     document.querySelectorAll(".category-checkbox").forEach((cb) => (cb.checked = false));
     document.getElementById("ocrFallbackAlert").classList.add("d-none");
     document.getElementById("duplicateWarningBox").classList.add("d-none");
-    const conflictBox = document.getElementById("conflictWarningBox");
-    if (conflictBox) conflictBox.classList.add("d-none");
-    const addPhones = document.getElementById("additionalPhonesNote");
-    if (addPhones) addPhones.classList.add("d-none");
-    document.querySelectorAll("[id^='warn_']").forEach((el) => {
-      el.textContent = "";
-      el.classList.add("d-none");
-    });
+    document.getElementById("conflictWarningBox").classList.add("d-none");
+    clearFieldErrors();
     stepReview.classList.add("d-none");
     stepCapture.classList.remove("d-none");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -297,20 +543,29 @@ document.addEventListener("DOMContentLoaded", () => {
       fd.append("front_image", state.frontBlob, "front.jpg");
       if (state.backBlob) fd.append("back_image", state.backBlob, "back.jpg");
 
-      window.SmartBiz.showLoading("Scanning visiting card...");
-      const phaseTimer = setTimeout(() => {
-        window.SmartBiz.showLoading("Extracting contact details...");
+      window.SmartBiz.showLoading("Uploading card image...");
+      const phase1Timer = setTimeout(() => {
+        window.SmartBiz.showLoading("Running OCR & extracting supplier fields...");
       }, 450);
+      const phase2Timer = setTimeout(() => {
+        window.SmartBiz.showLoading("Classifying materials & checking duplicates...");
+      }, 2200);
+
       try {
         const resp = await fetch("/scanner/extract", {
           method: "POST",
           headers: { "X-CSRFToken": window.SmartBiz.getCsrfToken() },
           body: fd,
         });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error || "Failed to validate uploaded image.");
+        const payload = await resp.json();
+        if (!resp.ok || !payload.success) {
+          throw new Error(payload?.error?.message || payload?.error || "Failed to extract card details.");
+        }
 
+        const data = payload.data;
         state.ocrResult = data;
+        state.scanId = data.scan_id || null;
+        state.images = data.fields?.images || { front_path: "", back_path: "" };
         populateReviewForm(data);
         stepCapture.classList.add("d-none");
         stepReview.classList.remove("d-none");
@@ -318,13 +573,15 @@ document.addEventListener("DOMContentLoaded", () => {
       } catch (err) {
         window.SmartBiz.showToast(err.message || "Upload error.", "danger");
       } finally {
-        clearTimeout(phaseTimer);
+        clearTimeout(phase1Timer);
+        clearTimeout(phase2Timer);
         extractBtn.disabled = !state.frontBlob;
         window.SmartBiz.hideLoading();
       }
     });
   }
 
+  // Rescan / Cancel never save anything
   if (backToCaptureBtn) {
     backToCaptureBtn.addEventListener("click", () => {
       stepReview.classList.add("d-none");
@@ -335,15 +592,16 @@ document.addEventListener("DOMContentLoaded", () => {
   if (discardScanBtn) {
     discardScanBtn.addEventListener("click", () => {
       resetScannerForNextCard();
-      window.SmartBiz.showToast("Scan discarded. Ready for next card.", "info");
+      window.SmartBiz.showToast("Scan cancelled. Nothing was saved.", "info");
     });
   }
 
   function populateReviewForm(data) {
+    clearFieldErrors();
     const fallbackAlert = document.getElementById("ocrFallbackAlert");
     const fallbackMsg = document.getElementById("ocrFallbackMsg");
     const status = data.extraction_status || (data.ocr_failed ? "ocr_failed" : "success");
-    const statusMsg = data.status_message || data.warning || "";
+    const statusMsg = data.status_message || "";
 
     fallbackAlert.classList.remove("alert-info", "alert-warning", "alert-danger", "alert-success", "d-none");
     if (status === "ocr_failed") {
@@ -359,9 +617,6 @@ document.addEventListener("DOMContentLoaded", () => {
       fallbackAlert.classList.add("d-none");
     }
 
-    const threshold = data.confidence_threshold || 0.6;
-    const fields = data.fields || {};
-
     document.getElementById("reviewFrontPreview").src = state.frontDataUrl || "";
     const backPreview = document.getElementById("reviewBackPreview");
     if (state.backDataUrl) {
@@ -371,84 +626,83 @@ document.addEventListener("DOMContentLoaded", () => {
       backPreview.classList.add("d-none");
     }
 
-    const fieldNames = [
-      "company_name",
-      "primary_contact_person",
-      "designation",
-      "primary_mobile",
-      "secondary_contact_person",
-      "secondary_mobile",
-      "landline",
-      "gst_number",
-      "email",
-      "website",
-      "full_address",
-      "city",
-      "district",
-      "state",
-      "pin_code",
-      "equipment_supplied",
-    ];
+    const f = data.fields || {};
+    const comp = f.company || {};
+    const addr = f.address || {};
+    const conf = data.confidence || {};
+    const src = data.sources || {};
 
-    fieldNames.forEach((name) => {
-      const input = document.getElementById(`field_${name}`);
-      const badge = document.getElementById(`conf_${name}`);
-      const warnEl = document.getElementById(`warn_${name}`);
-      if (!input) return;
+    const compInput = document.getElementById("field_company_name");
+    const typeInput = document.getElementById("field_company_type");
+    const gstInput = document.getElementById("field_gstin");
+    const webInput = document.getElementById("field_website");
+    const addrInput = document.getElementById("field_address_line");
+    const cityInput = document.getElementById("field_city");
+    const stateInput = document.getElementById("field_state");
+    const pinInput = document.getElementById("field_pincode");
+    const countryInput = document.getElementById("field_country");
+    const mainCatInput = document.getElementById("field_main_category");
 
-      const info = fields[name] || {
-        value: "",
-        confidence: 0,
-        validation_status: "not_detected",
-        validation_reason: "",
-        source: "front",
-      };
-      input.value = info.value || "";
-      input.classList.remove("low-confidence-input", "is-invalid");
+    compInput.value = comp.name || "";
+    typeInput.value = comp.type || "";
+    gstInput.value = comp.gstin || "";
+    webInput.value = comp.website || "";
+    addrInput.value = addr.line || "";
+    cityInput.value = addr.city || "";
+    stateInput.value = addr.state || "";
+    pinInput.value = addr.pincode || "";
+    countryInput.value = addr.country || "India";
 
-      if (warnEl) {
-        if (info.validation_reason && (info.validation_status === "invalid" || info.validation_status === "uncertain" || info.validation_status === "needs_manual_review")) {
-          warnEl.textContent = info.validation_reason;
-          warnEl.classList.remove("d-none");
-        } else {
-          warnEl.textContent = "";
-          warnEl.classList.add("d-none");
-        }
-      }
+    applyConfidenceBadge(document.getElementById("conf_company_name"), conf["company.name"], src["company.name"], compInput);
+    applyConfidenceBadge(document.getElementById("conf_company_type"), conf["company.type"], src["company.type"], typeInput);
+    applyConfidenceBadge(document.getElementById("conf_gstin"), conf["company.gstin"], src["company.gstin"], gstInput);
+    applyConfidenceBadge(document.getElementById("conf_website"), conf["company.website"], src["company.website"], webInput);
+    applyConfidenceBadge(document.getElementById("conf_address_line"), conf["address.line"], src["address.line"], addrInput);
+    applyConfidenceBadge(document.getElementById("conf_city"), conf["address.city"], src["address.city"], cityInput);
+    applyConfidenceBadge(document.getElementById("conf_state"), conf["address.state"], src["address.state"], stateInput);
+    applyConfidenceBadge(document.getElementById("conf_pincode"), conf["address.pincode"], src["address.pincode"], pinInput);
+    applyConfidenceBadge(document.getElementById("conf_contacts_0_name"), conf["contacts.0.name"], src["contacts.0.name"], null);
+    applyConfidenceBadge(document.getElementById("conf_phones_0_raw"), conf["phones.0.raw"], src["phones.0.raw"], null);
+    applyConfidenceBadge(document.getElementById("conf_emails_0_email"), conf["emails.0.email"], src["emails.0.email"], null);
 
-      if (badge) {
-        const vStatus = info.validation_status || (info.value ? "valid" : "not_detected");
-        if (!info.value || vStatus === "not_detected") {
-          badge.textContent = "Not found";
-          badge.className = "badge text-bg-secondary confidence-badge";
-          badge.title = "Not detected on card";
-        } else {
-          const ocrPct = Math.round(((info.ocr_confidence ?? info.confidence) || 0) * 100);
-          const mlVal = info.ml_confidence || 0;
-          const mlPct = Math.round(mlVal * 100);
-          const isInvalid = vStatus === "invalid";
-          const isWarn =
-            vStatus === "uncertain" ||
-            vStatus === "needs_manual_review" ||
-            ((info.ocr_confidence ?? info.confidence) || 0) < threshold ||
-            (mlVal > 0 && mlVal < threshold);
-          const scorePart = mlVal > 0 ? `OCR ${ocrPct}% · ML ${mlPct}%` : `OCR ${ocrPct}%`;
-          const statusLabel = isInvalid
-            ? `Invalid · ${scorePart}`
-            : vStatus === "needs_manual_review"
-            ? `Review · ${scorePart}`
-            : vStatus === "uncertain"
-            ? `Uncertain · ${scorePart}`
-            : scorePart;
-          badge.textContent = `${statusLabel} (${info.source || "front"})`;
-          badge.title = `OCR: ${ocrPct}% | ML: ${mlVal > 0 ? mlPct + "%" : "N/A"} | Status: ${vStatus}`;
-          badge.className = `badge confidence-badge ${
-            isInvalid ? "text-bg-danger" : isWarn ? "text-bg-warning" : "text-bg-success"
-          }`;
-          if (isInvalid) input.classList.add("is-invalid");
-          else if (isWarn) input.classList.add("low-confidence-input");
-        }
-      }
+    state.contacts = (f.contacts || []).map((c, idx) => ({
+      name: c.name || "",
+      designation: c.designation || "",
+      is_primary: c.is_primary !== undefined ? Boolean(c.is_primary) : idx === 0,
+    }));
+    renderContactsRows();
+
+    state.phones = (f.phones || []).map((p) => ({
+      raw: p.raw || "",
+      normalized: p.normalized || "",
+      type: p.type || "mobile",
+      contact_index: p.contact_index ?? 0,
+      source: p.source || "front",
+    }));
+    renderPhonesRows();
+
+    state.emails = (f.emails || []).map((e, idx) => ({
+      email: e.email || "",
+      is_primary: e.is_primary !== undefined ? Boolean(e.is_primary) : idx === 0,
+      source: e.source || "front",
+    }));
+    renderEmailsRows();
+
+    state.materials = (f.materials || []).map((m) => ({
+      name: m.name || "",
+      item_type: m.item_type || "product",
+      category: m.category || "",
+      subcategory: m.subcategory || "",
+      evidence_text: m.evidence_text || "",
+    }));
+    renderMaterialsRows();
+
+    const matchedCat = state.materials.find((m) => m.category)?.category || "";
+    if (mainCatInput) mainCatInput.value = matchedCat;
+
+    const selectedCats = new Set(data.category_ids || []);
+    document.querySelectorAll(".category-checkbox").forEach((cb) => {
+      cb.checked = selectedCats.has(cb.value);
     });
 
     // Front/Back conflicts
@@ -458,7 +712,6 @@ document.addEventListener("DOMContentLoaded", () => {
     if (conflictBox && conflictList) {
       const keys = Object.keys(conflicts);
       if (keys.length) {
-        const esc = window.SmartBiz.escapeHtml;
         conflictList.innerHTML = keys
           .map((k) => {
             const pair = conflicts[k] || [];
@@ -472,21 +725,6 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
 
-    // Additional detected numbers
-    const addPhonesBox = document.getElementById("additionalPhonesNote");
-    const addPhonesText = document.getElementById("additionalPhonesText");
-    const extraPhones = data.additional_phones || [];
-    if (addPhonesBox && addPhonesText) {
-      if (extraPhones.length) {
-        addPhonesText.textContent = extraPhones.join(", ");
-        addPhonesBox.classList.remove("d-none");
-      } else {
-        addPhonesBox.classList.add("d-none");
-        addPhonesText.textContent = "";
-      }
-    }
-
-    // Dev-only OCR Debug Inspector
     if (data.debug) {
       const origImg = document.getElementById("debugOrigFront");
       const procImg = document.getElementById("debugProcFront");
@@ -507,153 +745,228 @@ document.addEventListener("DOMContentLoaded", () => {
           2
         );
       }
-      const valEl = document.getElementById("debugValidationJson");
-      if (valEl) valEl.textContent = JSON.stringify(data.debug.fields, null, 2);
       const mergedEl = document.getElementById("debugMergedJson");
-      if (mergedEl) mergedEl.textContent = JSON.stringify(data.debug.structured, null, 2);
+      if (mergedEl) mergedEl.textContent = JSON.stringify(data.debug.contract_fields, null, 2);
     }
-
-    // Materials tags
-    state.materialTags = [...(data.suggested_materials || [])];
-    renderMaterialTags();
-
-    // Categories checkboxes
-    const selectedCats = new Set(data.category_ids || []);
-    document.querySelectorAll(".category-checkbox").forEach((cb) => {
-      cb.checked = selectedCats.has(cb.value);
-    });
 
     document.getElementById("rawTextFront").textContent = data.raw_text?.front || "(none)";
     document.getElementById("rawTextBack").textContent = data.raw_text?.back || "(none)";
-    renderDuplicates(data.duplicates || []);
+    renderDuplicates(data.duplicates || [], false);
   }
 
-  function renderDuplicates(duplicates) {
+  function renderDuplicates(duplicates, isFrom409 = false, retryMode = "view") {
     const box = document.getElementById("duplicateWarningBox");
     const list = document.getElementById("duplicateList");
-    state.duplicateAction = "none";
-    state.mergeContactId = "";
-
     if (!duplicates.length) {
       box.classList.add("d-none");
       list.innerHTML = "";
       return;
     }
 
-    const esc = window.SmartBiz.escapeHtml;
     const newComp = document.getElementById("field_company_name")?.value || "—";
-    const newPhone = document.getElementById("field_primary_mobile")?.value || "—";
-    const newGst = document.getElementById("field_gst_number")?.value || "—";
+    const newGst = document.getElementById("field_gstin")?.value || "—";
 
     box.classList.remove("d-none");
     list.innerHTML = duplicates
       .map((dup) => {
-        const c = dup.contact;
+        const c = dup.contact || {};
+        const sup = dup.supplier || {};
+        const name = sup.company?.name || c.company_name || "—";
+        const phone = sup.phones?.[0]?.raw || c.primary_mobile || "—";
+        const gst = sup.company?.gstin || c.gst_number || "No GST";
         return `
           <div class="border rounded p-2 mb-2 bg-white">
-            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-              <span class="badge text-bg-danger">${esc(dup.reason)} (${Math.round(dup.score * 100)}%)</span>
-              <button type="button" class="btn btn-sm btn-outline-primary merge-btn" data-id="${esc(c.id)}">
-                Update Existing Supplier
-              </button>
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+              <span class="badge text-bg-danger">${esc(dup.reason)} (${Math.round((dup.score || 1) * 100)}%)</span>
             </div>
             <div class="row g-2 small">
               <div class="col-md-6">
-                <div class="text-muted fw-semibold">Existing Record</div>
-                <div><strong>${esc(c.company_name || "—")}</strong> (${esc(c.primary_contact_person || "—")})</div>
-                <div>${esc(c.primary_mobile || "—")} &middot; ${esc(c.gst_number || "No GST")}</div>
+                <div class="text-muted fw-semibold">Existing Supplier</div>
+                <div><strong>${esc(name)}</strong></div>
+                <div>${esc(phone)} &middot; ${esc(gst)}</div>
               </div>
               <div class="col-md-6 border-start">
-                <div class="text-muted fw-semibold">New Scanned</div>
+                <div class="text-muted fw-semibold">Current Scanned</div>
                 <div><strong>${esc(newComp)}</strong></div>
-                <div>${esc(newPhone)} &middot; ${esc(newGst)}</div>
+                <div>${esc(newGst)}</div>
               </div>
             </div>
           </div>`;
       })
       .join("");
 
-    list.querySelectorAll(".merge-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.duplicateAction = "merged";
-        state.mergeContactId = btn.dataset.id;
-        list.querySelectorAll(".merge-btn").forEach((b) => {
-          b.classList.remove("btn-primary");
-          b.classList.add("btn-outline-primary");
-          b.textContent = "Update Existing Supplier";
-        });
-        btn.classList.remove("btn-outline-primary");
-        btn.classList.add("btn-primary");
-        btn.textContent = "Selected for Update";
-        window.SmartBiz.showToast("Will update the selected existing supplier on save.", "info");
-      });
-    });
-
     const saveAnywayBtn = document.getElementById("saveAnywayBtn");
     if (saveAnywayBtn) {
       saveAnywayBtn.onclick = () => {
-        state.duplicateAction = "saved_anyway";
-        state.mergeContactId = "";
-        window.SmartBiz.showToast("Marked as Save Anyway.", "info");
+        submitConfirmedSupplier(retryMode, true);
       };
     }
 
     const cancelDupBtn = document.getElementById("cancelDuplicateBtn");
     if (cancelDupBtn) {
-      cancelDupBtn.onclick = () => resetScannerForNextCard();
+      cancelDupBtn.onclick = () => {
+        box.classList.add("d-none");
+        if (isFrom409) {
+          window.SmartBiz.showToast("Save cancelled. Review or edit before saving.", "info");
+        }
+      };
     }
   }
 
-  async function submitConfirmedSupplier(mode) {
-    if (!state.frontBlob) {
-      window.SmartBiz.showToast("Front card image is missing.", "danger");
-      return;
-    }
+  function buildSavePayload(forceCreate = false) {
+    syncContactsFromDom();
+    syncPhonesFromDom();
+    syncEmailsFromDom();
+    syncMaterialsFromDom();
 
-    if (materialTagInput && materialTagInput.value.trim()) {
-      addMaterialTag(materialTagInput.value);
-      materialTagInput.value = "";
-    }
+    const selectedCategoryIds = Array.from(document.querySelectorAll(".category-checkbox:checked")).map(
+      (cb) => cb.value
+    );
 
-    const fd = new FormData(reviewForm);
-    fd.append("front_image", state.frontBlob, "front.jpg");
-    if (state.backBlob) fd.append("back_image", state.backBlob, "back.jpg");
-    fd.append("materials_json", JSON.stringify(state.materialTags));
-    fd.append("duplicate_action", state.duplicateAction);
-    fd.append("merge_contact_id", state.mergeContactId);
+    return {
+      company: {
+        name: document.getElementById("field_company_name").value.trim(),
+        type: document.getElementById("field_company_type").value.trim(),
+        website: document.getElementById("field_website").value.trim(),
+        gstin: document.getElementById("field_gstin").value.trim().toUpperCase(),
+      },
+      address: {
+        line: document.getElementById("field_address_line").value.trim(),
+        city: document.getElementById("field_city").value.trim(),
+        state: document.getElementById("field_state").value.trim(),
+        pincode: document.getElementById("field_pincode").value.trim(),
+        country: document.getElementById("field_country").value.trim() || "India",
+      },
+      main_category: document.getElementById("field_main_category")?.value.trim() || "",
+      category_ids: selectedCategoryIds,
+      notes: document.getElementById("field_notes")?.value.trim() || "",
+      contacts: state.contacts.filter((c) => c.name || c.designation),
+      phones: state.phones.filter((p) => p.raw),
+      emails: state.emails.filter((e) => e.email),
+      materials: state.materials.filter((m) => m.name),
+      images: {
+        front_path: state.images.front_path || "",
+        back_path: state.images.back_path || "",
+      },
+      ocr: {
+        scan_id: state.scanId,
+        raw_text_front: state.ocrResult?.raw_text?.front || "",
+        raw_text_back: state.ocrResult?.raw_text?.back || "",
+        confidence: state.ocrResult?.confidence || {},
+        ocr_engine: state.ocrResult?.engine || "manual",
+        avg_confidence: state.ocrResult?.avg_confidence || 0,
+      },
+      force_create: Boolean(forceCreate),
+    };
+  }
 
-    if (state.ocrResult) {
-      fd.append("ocr_engine", state.ocrResult.engine || "rapidocr");
-      fd.append("raw_text_front", state.ocrResult.raw_text?.front || "");
-      fd.append("raw_text_back", state.ocrResult.raw_text?.back || "");
-      fd.append("extracted_json", JSON.stringify(state.ocrResult.fields || {}));
-      fd.append("avg_confidence", String(state.ocrResult.avg_confidence || 0));
+  function showServerFieldErrors(fieldsMap) {
+    if (!fieldsMap) return;
+    if (fieldsMap["company.name"]) {
+      const inp = document.getElementById("field_company_name");
+      const err = document.getElementById("err_company_name");
+      inp?.classList.add("is-invalid");
+      if (err) {
+        err.textContent = fieldsMap["company.name"];
+        err.classList.remove("d-none");
+      }
     }
+    if (fieldsMap["company.gstin"]) {
+      const inp = document.getElementById("field_gstin");
+      const err = document.getElementById("err_gstin");
+      inp?.classList.add("is-invalid");
+      if (err) {
+        err.textContent = fieldsMap["company.gstin"];
+        err.classList.remove("d-none");
+      }
+    }
+    Object.entries(fieldsMap).forEach(([key, msg]) => {
+      if (key.startsWith("phones.")) {
+        const idx = Number(key.split(".")[1]);
+        const row = phonesRowsContainer?.querySelectorAll(".phone-row")[idx];
+        if (row) {
+          row.querySelector(".phone-raw")?.classList.add("is-invalid");
+          const errEl = row.querySelector(".phone-err");
+          if (errEl) {
+            errEl.textContent = msg;
+            errEl.classList.remove("d-none");
+          }
+        }
+      } else if (key.startsWith("emails.")) {
+        const idx = Number(key.split(".")[1]);
+        const row = emailsRowsContainer?.querySelectorAll(".email-row")[idx];
+        if (row) {
+          row.querySelector(".email-addr")?.classList.add("is-invalid");
+          const errEl = row.querySelector(".email-err");
+          if (errEl) {
+            errEl.textContent = msg;
+            errEl.classList.remove("d-none");
+          }
+        }
+      }
+    });
+  }
+
+  async function submitConfirmedSupplier(mode, forceCreate = false) {
+    clearFieldErrors();
+    const payload = buildSavePayload(forceCreate);
 
     if (saveAndViewBtn) saveAndViewBtn.disabled = true;
     if (saveAndNextBtn) saveAndNextBtn.disabled = true;
     window.SmartBiz.showLoading("Saving supplier details...");
-    try {
-      const resp = await fetch("/scanner/confirm", {
-        method: "POST",
-        headers: { "X-CSRFToken": window.SmartBiz.getCsrfToken() },
-        body: fd,
-      });
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || "Failed to save supplier.");
 
-      if (todayScanCount && data.today_scans_count !== undefined) {
-        todayScanCount.textContent = String(data.today_scans_count);
+    try {
+      const resp = await fetch("/api/suppliers", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": window.SmartBiz.getCsrfToken(),
+        },
+        body: JSON.stringify(payload),
+      });
+      const result = await resp.json();
+
+      if (resp.status === 409 && result.data?.duplicates?.length) {
+        renderDuplicates(result.data.duplicates, true, mode);
+        window.SmartBiz.showToast("Duplicate supplier detected. Choose 'Save as new anyway' or 'Cancel'.", "warning");
+        document.getElementById("duplicateWarningBox")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        return;
+      }
+
+      if (!resp.ok || !result.success) {
+        const errMsg = result?.error?.message || "Failed to save supplier.";
+        showServerFieldErrors(result?.error?.fields);
+        const saveErrAlert = document.getElementById("saveErrorAlert");
+        const saveErrMsg = document.getElementById("saveErrorMsg");
+        if (saveErrAlert && saveErrMsg) {
+          saveErrMsg.textContent = errMsg;
+          saveErrAlert.classList.remove("d-none");
+        }
+        window.SmartBiz.showToast(errMsg, "danger");
+        return;
+      }
+
+      if (todayScanCount) {
+        const cur = Number(todayScanCount.textContent || "0");
+        if (Number.isFinite(cur)) todayScanCount.textContent = String(cur + 1);
       }
 
       window.SmartBiz.showToast("Supplier saved successfully!", "success");
       if (mode === "next") {
         resetScannerForNextCard();
       } else {
-        window.location.href = data.redirect_url;
+        const contactsUrl = reviewForm?.dataset.contactsUrl || "/contacts/";
+        window.location.href = contactsUrl;
       }
     } catch (err) {
-      window.SmartBiz.showToast(err.message || "Error saving supplier.", "danger");
+      const msg = err.message || "Network error while saving supplier.";
+      const saveErrAlert = document.getElementById("saveErrorAlert");
+      const saveErrMsg = document.getElementById("saveErrorMsg");
+      if (saveErrAlert && saveErrMsg) {
+        saveErrMsg.textContent = msg;
+        saveErrAlert.classList.remove("d-none");
+      }
+      window.SmartBiz.showToast(msg, "danger");
     } finally {
       if (saveAndViewBtn) saveAndViewBtn.disabled = false;
       if (saveAndNextBtn) saveAndNextBtn.disabled = false;
@@ -661,6 +974,11 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  if (saveAndViewBtn) saveAndViewBtn.addEventListener("click", () => submitConfirmedSupplier("view"));
-  if (saveAndNextBtn) saveAndNextBtn.addEventListener("click", () => submitConfirmedSupplier("next"));
+  if (saveAndViewBtn) saveAndViewBtn.addEventListener("click", () => submitConfirmedSupplier("view", false));
+  if (saveAndNextBtn) saveAndNextBtn.addEventListener("click", () => submitConfirmedSupplier("next", false));
+
+  renderContactsRows();
+  renderPhonesRows();
+  renderEmailsRows();
+  renderMaterialsRows();
 });

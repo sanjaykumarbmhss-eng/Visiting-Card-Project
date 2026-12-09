@@ -7,7 +7,7 @@
     <span class="kpi-icon-pill sb-float-icon" style="animation-delay: 0.2s;"><i data-lucide="scan-line"></i></span>
     <div>
       <h1 class="page-heading mb-1">Scan Visiting Card</h1>
-      <p class="text-muted small mb-0">Step 1: Capture Front &amp; Back &rarr; Step 2: Review &amp; Tag Materials &rarr; Step 3: Save</p>
+      <p class="text-muted small mb-0">Step 1: Capture Front &amp; Back &rarr; Step 2: Review &amp; Edit &rarr; Step 3: Confirm &amp; Save</p>
     </div>
   </div>
   <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -121,49 +121,50 @@
     <h2 class="h5 fw-bold mb-0"><i class="bi bi-check2-square text-primary me-1"></i> Review &amp; Confirm Supplier Details</h2>
     <div class="d-flex gap-2">
       <button id="discardScanBtn" type="button" class="btn btn-outline-danger btn-sm">
-        <i class="bi bi-x-circle me-1"></i> Skip / Discard
+        <i class="bi bi-x-circle me-1"></i> Cancel
       </button>
       <button id="backToCaptureBtn" type="button" class="btn btn-outline-secondary btn-sm">
-        <i class="bi bi-arrow-left me-1"></i> Back to Images
+        <i class="bi bi-arrow-left me-1"></i> Rescan
       </button>
     </div>
   </div>
 
-  <!-- OCR Fallback Warning -->
+  <!-- OCR Status / Fallback Alert -->
   <div id="ocrFallbackAlert" class="alert alert-info d-none" role="alert">
     <i class="bi bi-info-circle-fill me-1"></i>
     <span id="ocrFallbackMsg"></span>
   </div>
 
-  <!-- Front/Back Conflict & Additional Phones Notice -->
+  <!-- Server Save Error Alert -->
+  <div id="saveErrorAlert" class="alert alert-danger d-none" role="alert">
+    <i class="bi bi-exclamation-octagon-fill me-1"></i>
+    <span id="saveErrorMsg"></span>
+  </div>
+
+  <!-- Front/Back Conflict Notice -->
   <div id="conflictWarningBox" class="alert alert-warning d-none" role="alert">
     <i class="bi bi-exclamation-diamond-fill me-1"></i>
     <strong>Front &amp; Back Values Differ:</strong> Review conflicting values below before saving.
     <ul id="conflictList" class="mb-0 mt-1 small"></ul>
   </div>
 
-  <div id="additionalPhonesNote" class="alert alert-secondary d-none small py-2" role="alert">
-    <i class="bi bi-telephone-plus me-1"></i>
-    <strong>Additional Numbers Detected:</strong> <span id="additionalPhonesText"></span>
-  </div>
-
-  <!-- Side-by-Side Duplicate Warning Panel -->
+  <!-- 409 Duplicate Warning Panel -->
   <div id="duplicateWarningBox" class="alert alert-warning d-none" role="alert">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
       <div>
         <i class="bi bi-exclamation-triangle-fill me-1"></i>
-        <strong>Potential Duplicate Supplier Detected!</strong> Compare and choose an action:
+        <strong>Potential Duplicate Supplier Detected!</strong> Review existing records before continuing:
       </div>
       <div class="d-flex gap-2">
-        <button id="saveAnywayBtn" type="button" class="btn btn-sm btn-warning">Save Anyway</button>
-        <button id="cancelDuplicateBtn" type="button" class="btn btn-sm btn-outline-dark">Cancel / Review</button>
+        <button id="saveAnywayBtn" type="button" class="btn btn-sm btn-warning fw-semibold">Save as new anyway</button>
+        <button id="cancelDuplicateBtn" type="button" class="btn btn-sm btn-outline-dark">Cancel</button>
       </div>
     </div>
     <div id="duplicateList"></div>
   </div>
 
   <div class="row g-4">
-    <!-- Left Column: Card Previews -->
+    <!-- Left Column: Card Previews & Raw OCR -->
     <div class="col-lg-5">
       <div class="card shadow-sm p-3 sticky-lg-top" style="top: 76px;">
         <h3 class="h6 fw-bold mb-2">Scanned Card Images</h3>
@@ -205,12 +206,10 @@
                     <img id="debugProcFront" src="" alt="Debug processed" class="img-fluid rounded border d-none">
                   </div>
                 </div>
-                <div class="fw-semibold mb-1">OCR Passes &amp; Lines (Text / BBox / Confidence)</div>
+                <div class="fw-semibold mb-1">OCR Passes &amp; Lines</div>
                 <pre id="debugOcrLines" class="bg-light p-2 rounded small mb-2" style="white-space: pre-wrap; max-height: 150px; overflow-y: auto;"></pre>
-                <div class="fw-semibold mb-1">Extracted Fields &amp; Validation</div>
-                <pre id="debugValidationJson" class="bg-light p-2 rounded small mb-2" style="white-space: pre-wrap; max-height: 150px; overflow-y: auto;"></pre>
-                <div class="fw-semibold mb-1">Final Merged JSON</div>
-                <pre id="debugMergedJson" class="bg-light p-2 rounded small mb-0" style="white-space: pre-wrap; max-height: 120px; overflow-y: auto;"></pre>
+                <div class="fw-semibold mb-1">Extracted Contract JSON</div>
+                <pre id="debugMergedJson" class="bg-light p-2 rounded small mb-0" style="white-space: pre-wrap; max-height: 160px; overflow-y: auto;"></pre>
               </div>
             </div>
           </div>
@@ -219,153 +218,155 @@
       </div>
     </div>
 
-    <!-- Right Column: Editable Form -->
+    <!-- Right Column: Editable Review Form -->
     <div class="col-lg-7">
-      <form id="reviewForm" class="card shadow-sm p-3 p-md-4">
+      <form id="reviewForm" class="card shadow-sm p-3 p-md-4" data-contacts-url="{{ url_for('contacts.index') }}">
         <p class="small text-muted mb-3">
-          Fields in <span class="badge text-bg-warning">amber</span> have lower OCR or ML confidence (&lt; {{ (confidence_threshold * 100)|int }}%) or need manual verification. Confirm or edit before saving.
+          Confidence: <span class="badge text-bg-success">High (&ge;85%)</span>
+          <span class="badge text-bg-warning">Medium (60–84%)</span>
+          <span class="badge text-bg-danger">Low (&lt;60% / Invalid)</span>
+          <span class="badge text-bg-secondary">Not found</span>
         </p>
 
         <div class="row g-3">
-          <!-- Primary & Contact Details -->
-          <div class="col-12">
+          <!-- Company Section -->
+          <div class="col-md-8">
             <div class="d-flex justify-content-between align-items-center mb-1">
               <label for="field_company_name" class="form-label small fw-semibold mb-0">Company Name</label>
-              <span id="conf_company_name" class="badge text-bg-secondary confidence-badge"></span>
+              <span id="conf_company_name" class="badge text-bg-secondary confidence-badge">Not found</span>
             </div>
             <input type="text" class="form-control" id="field_company_name" name="company_name">
-            <div id="warn_company_name" class="small text-danger mt-1 d-none"></div>
-          </div>
-
-          <div class="col-md-6">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-              <label for="field_primary_contact_person" class="form-label small fw-semibold mb-0">Contact Person</label>
-              <span id="conf_primary_contact_person" class="badge text-bg-secondary confidence-badge"></span>
-            </div>
-            <input type="text" class="form-control" id="field_primary_contact_person" name="primary_contact_person">
-            <div id="warn_primary_contact_person" class="small text-danger mt-1 d-none"></div>
-          </div>
-
-          <div class="col-md-6">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-              <label for="field_designation" class="form-label small fw-semibold mb-0">Designation</label>
-              <span id="conf_designation" class="badge text-bg-secondary confidence-badge"></span>
-            </div>
-            <input type="text" class="form-control" id="field_designation" name="designation">
-            <div id="warn_designation" class="small text-danger mt-1 d-none"></div>
+            <div id="err_company_name" class="invalid-feedback d-block d-none"></div>
           </div>
 
           <div class="col-md-4">
             <div class="d-flex justify-content-between align-items-center mb-1">
-              <label for="field_primary_mobile" class="form-label small fw-semibold mb-0">Primary Mobile</label>
-              <span id="conf_primary_mobile" class="badge text-bg-secondary confidence-badge"></span>
+              <label for="field_company_type" class="form-label small fw-semibold mb-0">Company Type</label>
+              <span id="conf_company_type" class="badge text-bg-secondary confidence-badge">Not found</span>
             </div>
-            <input type="tel" class="form-control" id="field_primary_mobile" name="primary_mobile">
-            <div id="warn_primary_mobile" class="small text-danger mt-1 d-none"></div>
-          </div>
-
-          <div class="col-md-4">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-              <label for="field_secondary_mobile" class="form-label small fw-semibold mb-0">Secondary Mobile</label>
-              <span id="conf_secondary_mobile" class="badge text-bg-secondary confidence-badge"></span>
-            </div>
-            <input type="tel" class="form-control" id="field_secondary_mobile" name="secondary_mobile">
-            <div id="warn_secondary_mobile" class="small text-danger mt-1 d-none"></div>
-          </div>
-
-          <div class="col-md-4">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-              <label for="field_landline" class="form-label small fw-semibold mb-0">Landline</label>
-              <span id="conf_landline" class="badge text-bg-secondary confidence-badge"></span>
-            </div>
-            <input type="tel" class="form-control" id="field_landline" name="landline">
-            <div id="warn_landline" class="small text-danger mt-1 d-none"></div>
+            <input type="text" class="form-control" id="field_company_type" name="company_type" list="companyTypeDatalist" placeholder="e.g. Manufacturer, Dealer">
+            <datalist id="companyTypeDatalist">
+              <option value="Manufacturer">
+              <option value="Wholesale & Retail">
+              <option value="Wholesale">
+              <option value="Distributor">
+              <option value="Dealer">
+              <option value="Supplier">
+              <option value="Exporter">
+              <option value="Importer">
+            </datalist>
           </div>
 
           <div class="col-md-6">
             <div class="d-flex justify-content-between align-items-center mb-1">
-              <label for="field_email" class="form-label small fw-semibold mb-0">Email ID</label>
-              <span id="conf_email" class="badge text-bg-secondary confidence-badge"></span>
+              <label for="field_gstin" class="form-label small fw-semibold mb-0">GSTIN</label>
+              <span id="conf_gstin" class="badge text-bg-secondary confidence-badge">Not found</span>
             </div>
-            <input type="email" class="form-control" id="field_email" name="email">
-            <div id="warn_email" class="small text-danger mt-1 d-none"></div>
+            <input type="text" class="form-control font-monospace text-uppercase" id="field_gstin" name="gstin" maxlength="15">
+            <div id="err_gstin" class="invalid-feedback d-block d-none"></div>
           </div>
 
           <div class="col-md-6">
             <div class="d-flex justify-content-between align-items-center mb-1">
               <label for="field_website" class="form-label small fw-semibold mb-0">Website</label>
-              <span id="conf_website" class="badge text-bg-secondary confidence-badge"></span>
+              <span id="conf_website" class="badge text-bg-secondary confidence-badge">Not found</span>
             </div>
             <input type="text" class="form-control" id="field_website" name="website">
-            <div id="warn_website" class="small text-danger mt-1 d-none"></div>
           </div>
 
-          <div class="col-md-6">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-              <label for="field_gst_number" class="form-label small fw-semibold mb-0">GSTIN</label>
-              <span id="conf_gst_number" class="badge text-bg-secondary confidence-badge"></span>
-            </div>
-            <input type="text" class="form-control" id="field_gst_number" name="gst_number">
-            <div id="warn_gst_number" class="small text-danger mt-1 d-none"></div>
-          </div>
-
-          <div class="col-md-6">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-              <label for="field_equipment_supplied" class="form-label small fw-semibold mb-0">Products / Materials Supplied</label>
-              <span id="conf_equipment_supplied" class="badge text-bg-secondary confidence-badge"></span>
-            </div>
-            <input type="text" class="form-control" id="field_equipment_supplied" name="equipment_supplied" placeholder="Auto-detected products &amp; services">
-            <div id="warn_equipment_supplied" class="small text-danger mt-1 d-none"></div>
-          </div>
-
+          <!-- Contacts Dynamic Rows -->
           <div class="col-12">
             <div class="d-flex justify-content-between align-items-center mb-1">
-              <label for="field_full_address" class="form-label small fw-semibold mb-0">Full Address</label>
-              <span id="conf_full_address" class="badge text-bg-secondary confidence-badge"></span>
+              <span class="form-label small fw-semibold mb-0">Contact Persons <span id="conf_contacts_0_name" class="badge text-bg-secondary confidence-badge ms-1">Not found</span></span>
+              <button type="button" id="addContactRowBtn" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-plus-lg me-1"></i>Add Contact
+              </button>
             </div>
-            <textarea class="form-control" id="field_full_address" name="full_address" rows="2"></textarea>
-            <div id="warn_full_address" class="small text-danger mt-1 d-none"></div>
+            <div id="contactsRowsContainer" class="d-flex flex-column gap-2"></div>
+          </div>
+
+          <!-- Phones Dynamic Rows -->
+          <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span class="form-label small fw-semibold mb-0">Phone Numbers <span id="conf_phones_0_raw" class="badge text-bg-secondary confidence-badge ms-1">Not found</span></span>
+              <button type="button" id="addPhoneRowBtn" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-plus-lg me-1"></i>Add Phone
+              </button>
+            </div>
+            <div id="phonesRowsContainer" class="d-flex flex-column gap-2"></div>
+          </div>
+
+          <!-- Emails Dynamic Rows -->
+          <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span class="form-label small fw-semibold mb-0">Email Addresses <span id="conf_emails_0_email" class="badge text-bg-secondary confidence-badge ms-1">Not found</span></span>
+              <button type="button" id="addEmailRowBtn" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-plus-lg me-1"></i>Add Email
+              </button>
+            </div>
+            <div id="emailsRowsContainer" class="d-flex flex-column gap-2"></div>
+          </div>
+
+          <!-- Address Section -->
+          <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label for="field_address_line" class="form-label small fw-semibold mb-0">Address Line</label>
+              <span id="conf_address_line" class="badge text-bg-secondary confidence-badge">Not found</span>
+            </div>
+            <textarea class="form-control" id="field_address_line" name="address_line" rows="2"></textarea>
           </div>
 
           <div class="col-md-3">
             <div class="d-flex justify-content-between align-items-center mb-1">
               <label for="field_city" class="form-label small fw-semibold mb-0">City</label>
-              <span id="conf_city" class="badge text-bg-secondary confidence-badge"></span>
+              <span id="conf_city" class="badge text-bg-secondary confidence-badge">Not found</span>
             </div>
             <input type="text" class="form-control" id="field_city" name="city">
           </div>
 
           <div class="col-md-3">
             <div class="d-flex justify-content-between align-items-center mb-1">
-              <label for="field_district" class="form-label small fw-semibold mb-0">District</label>
-              <span id="conf_district" class="badge text-bg-secondary confidence-badge"></span>
-            </div>
-            <input type="text" class="form-control" id="field_district" name="district">
-          </div>
-
-          <div class="col-md-3">
-            <div class="d-flex justify-content-between align-items-center mb-1">
               <label for="field_state" class="form-label small fw-semibold mb-0">State</label>
-              <span id="conf_state" class="badge text-bg-secondary confidence-badge"></span>
+              <span id="conf_state" class="badge text-bg-secondary confidence-badge">Not found</span>
             </div>
             <input type="text" class="form-control" id="field_state" name="state">
           </div>
 
           <div class="col-md-3">
             <div class="d-flex justify-content-between align-items-center mb-1">
-              <label for="field_pin_code" class="form-label small fw-semibold mb-0">PIN Code</label>
-              <span id="conf_pin_code" class="badge text-bg-secondary confidence-badge"></span>
+              <label for="field_pincode" class="form-label small fw-semibold mb-0">PIN Code</label>
+              <span id="conf_pincode" class="badge text-bg-secondary confidence-badge">Not found</span>
             </div>
-            <input type="text" class="form-control" id="field_pin_code" name="pin_code">
+            <input type="text" class="form-control" id="field_pincode" name="pincode" maxlength="10">
           </div>
 
-          <!-- Material Tags & Categories -->
+          <div class="col-md-3">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label for="field_country" class="form-label small fw-semibold mb-0">Country</label>
+            </div>
+            <input type="text" class="form-control" id="field_country" name="country" value="India">
+          </div>
+
+          <!-- Materials / Products Dynamic Rows (with editable category dropdown) -->
           <div class="col-12">
-            <label for="materialTagInput" class="form-label small fw-semibold mb-1">
-              Material Supplier – What Type (Tags) <span class="text-muted fw-normal">(press Enter or comma to add)</span>
-            </label>
-            <div id="materialTagsContainer" class="d-flex flex-wrap gap-1 mb-2"></div>
-            <input type="text" id="materialTagInput" class="form-control" list="materialsDatalist" placeholder="Type e.g. Industrial Motors, Pumps, Bearings...">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span class="form-label small fw-semibold mb-0">Products / Materials / Equipment / Services</span>
+              <button type="button" id="addMaterialRowBtn" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-plus-lg me-1"></i>Add Material
+              </button>
+            </div>
+            <div id="materialsRowsContainer" class="d-flex flex-column gap-2"></div>
+            <datalist id="materialCategoryDatalist">
+              <option value="Automation">
+              <option value="Electrical">
+              <option value="Mechanical">
+              <option value="Motors & Pumps">
+              <option value="O-Ring">
+              <option value="Others">
+              {% for cat in categories %}
+                <option value="{{ cat.name }}">
+              {% endfor %}
+            </datalist>
             <datalist id="materialsDatalist">
               {% for mat in materials %}
                 <option value="{{ mat.name }}">
@@ -373,12 +374,20 @@
             </datalist>
           </div>
 
+          <!-- Main Category (editable dropdown) & Business Categories -->
+          <div class="col-md-6">
+            <label for="field_main_category" class="form-label small fw-semibold mb-1">Main Category (Editable)</label>
+            <input type="text" id="field_main_category" name="main_category" class="form-control" list="materialCategoryDatalist" placeholder="Select or type category...">
+          </div>
+
+          <div class="col-md-6">
+            <label for="field_notes" class="form-label small fw-semibold mb-1">Internal Notes (Optional)</label>
+            <input type="text" class="form-control" id="field_notes" name="notes" placeholder="e.g., Met at Industrial Expo">
+          </div>
+
           <div class="col-12">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-              <label class="form-label small fw-semibold mb-0">Business Category (multiple allowed)</label>
-              <span id="conf_business_category" class="badge text-bg-secondary confidence-badge"></span>
-            </div>
-            <div class="border rounded p-2 bg-light d-flex flex-wrap gap-3" style="max-height: 150px; overflow-y: auto;">
+            <label class="form-label small fw-semibold mb-1">Supplier Directory Categories</label>
+            <div class="border rounded p-2 bg-light d-flex flex-wrap gap-3" style="max-height: 130px; overflow-y: auto;">
               {% for cat in categories %}
               <div class="form-check">
                 <input class="form-check-input category-checkbox" type="checkbox" name="category_ids" value="{{ cat.id }}" id="cat_{{ cat.id }}">
@@ -387,24 +396,11 @@
               {% endfor %}
             </div>
           </div>
-
-          <div class="col-md-6">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-              <label for="field_secondary_contact_person" class="form-label small fw-medium mb-0">Secondary Contact Person</label>
-              <span id="conf_secondary_contact_person" class="badge text-bg-secondary confidence-badge"></span>
-            </div>
-            <input type="text" class="form-control" id="field_secondary_contact_person" name="secondary_contact_person">
-          </div>
-
-          <div class="col-md-6">
-            <label for="field_notes" class="form-label small fw-medium mb-1">Internal Notes (Optional)</label>
-            <input type="text" class="form-control" id="field_notes" name="notes" placeholder="e.g., Met at Industrial Expo">
-          </div>
         </div>
 
         <div class="mt-4 d-flex flex-wrap justify-content-end gap-2">
-          <button type="button" id="saveAndViewBtn" class="btn btn-outline-primary btn-lg px-4 fw-semibold">
-            <i class="bi bi-eye me-1"></i>Save &amp; View
+          <button type="button" id="saveAndViewBtn" class="btn btn-primary btn-lg px-4 fw-semibold">
+            <i class="bi bi-check2-circle me-1"></i>Confirm &amp; Save
           </button>
           <button type="button" id="saveAndNextBtn" class="btn btn-success btn-lg px-4 fw-semibold">
             <i class="bi bi-arrow-right-circle-fill me-1"></i>Save &amp; Scan Next
@@ -443,5 +439,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/scanner.js', v='20261203a') }}"></script>
+<script src="{{ url_for('static', filename='js/scanner.js', v='20261209a') }}"></script>
 {% endblock %}
